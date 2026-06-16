@@ -1,0 +1,33 @@
+# Browser WASM Compiler
+
+A single static webpage for compiling AssemblyScript to WebAssembly directly in the browser.
+
+## What it does
+
+- Loads with a small AssemblyScript example in the source editor.
+- Compiles the source in-browser using the AssemblyScript compiler.
+- Produces a `.wasm` module without a backend service.
+- Shows the compiled result as either:
+  - `Text Format` (`.wat`)
+  - `Binary Format` (`.wasm`, displayed as hex bytes plus base64)
+- Shows binary size, exposes a download link, and invokes an exported `main()` function when available.
+
+## Run locally
+
+Serve the directory with any static file server:
+
+```sh
+npx http-server . -p 4173 -c-1
+```
+
+Then open:
+
+```text
+http://127.0.0.1:4173/
+```
+
+Opening `index.html` directly from the filesystem is not recommended because browser module/import-map behavior is more reliable over HTTP.
+
+## Current scope
+
+The current implementation supports AssemblyScript only. Additional languages should be added only when their compiler can run fully in the browser and produce WebAssembly without a hidden backend service.
