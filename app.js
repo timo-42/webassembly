@@ -8,6 +8,21 @@ const downloadLink = document.querySelector("#downloadLink");
 const compileButton = document.querySelector("#compileButton");
 const copyButton = document.querySelector("#copyButton");
 const outputFormatEl = document.querySelector("#outputFormat");
+const languageEl = document.querySelector("#language");
+
+const examples = {
+  assemblyscript: `export function main(): i32 {
+  return 21 + 21;
+}
+`,
+  wat: `(module
+  (func $main (result i32)
+    i32.const 42
+  )
+  (export "main" (func $main))
+)
+`,
+};
 
 let wasmBytes = null;
 let watText = "";
@@ -15,6 +30,7 @@ let compileStdout = "";
 let compileStderr = "";
 let lastRunResult = null;
 let downloadUrl = null;
+let wabtPromise = null;
 
 function setStatus(message) {
   statusEl.textContent = message;
@@ -124,12 +140,6 @@ async function invokeMain(bytes) {
 }
 
 async function compileAssemblyScript() {
-  clearBinary();
-  outputEl.textContent = "Compiling...";
-  setStatus("Compiling");
-  compileButton.disabled = true;
-  copyButton.disabled = true;
-
   const files = {
     "index.ts": sourceEl.value,
   };
@@ -194,18 +204,86 @@ async function compileAssemblyScript() {
       stderr += `\nRuntime invocation skipped: ${error.message || String(error)}`;
     }
 
-    setBinary(binary, text, runResult, stdout, stderr);
+    return { binary, text, runResult, stdout, stderr };
+  } catch (error) {
+    const message = error && error.stack ? error.stack : String(error);
+    throw new Error(stderr.trim() ? `${message}\n\nCompiler stderr:\n${stderr.trim()}` : message);
+  }
+}
+
+async function getWabt() {
+  if (!wabtPromise) {
+    if (typeof globalThis.WabtModule !== "function") {
+      throw new Error("WABT compiler did not load.");
+    }
+    wabtPromise = globalThis.WabtModule();
+  }
+
+  return wabtPromise;
+}
+
+async function compileWat() {
+  const wabt = await getWabt();
+  let module = null;
+
+  try {
+    module = wabt.parseWat("input.wat", sourceEl.value);
+    module.validate();
+    const output = module.toBinary({
+      log: true,
+      write_debug_names: true,
+    });
+    const binary = toUint8Array(output.buffer);
+    let stderr = "";
+    let runResult = null;
+
+    try {
+      runResult = await invokeMain(binary);
+    } catch (error) {
+      stderr += `\nRuntime invocation skipped: ${error.message || String(error)}`;
+    }
+
+    return {
+      binary,
+      text: sourceEl.value,
+      runResult,
+      stdout: output.log || "",
+      stderr,
+    };
+  } finally {
+    if (module) {
+      module.destroy();
+    }
+  }
+}
+
+async function compileSelectedLanguage() {
+  clearBinary();
+  outputEl.textContent = "Compiling...";
+  setStatus("Compiling");
+  compileButton.disabled = true;
+  copyButton.disabled = true;
+
+  try {
+    const result = languageEl.value === "wat"
+      ? await compileWat()
+      : await compileAssemblyScript();
+    setBinary(result.binary, result.text, result.runResult, result.stdout, result.stderr);
     setStatus("Compiled");
   } catch (error) {
     clearBinary();
-    const message = error && error.stack ? error.stack : String(error);
-    outputEl.textContent = stderr.trim()
-      ? `Compilation failed:\n${message}\n\nCompiler stderr:\n${stderr.trim()}`
-      : `Compilation failed:\n${message}`;
+    outputEl.textContent = `Compilation failed:\n${error && error.message ? error.message : String(error)}`;
     setStatus("Error");
   } finally {
     compileButton.disabled = false;
   }
+}
+
+function replaceExampleForLanguage() {
+  sourceEl.value = examples[languageEl.value];
+  clearBinary();
+  outputEl.textContent = "Press Compile to generate a WebAssembly binary.";
+  setStatus("Ready");
 }
 
 async function copyBinary() {
@@ -217,6 +295,9 @@ async function copyBinary() {
   setStatus("Copied base64");
 }
 
-compileButton.addEventListener("click", compileAssemblyScript);
+sourceEl.value = examples.assemblyscript;
+
+compileButton.addEventListener("click", compileSelectedLanguage);
 copyButton.addEventListener("click", copyBinary);
 outputFormatEl.addEventListener("change", renderOutput);
+languageEl.addEventListener("change", replaceExampleForLanguage);

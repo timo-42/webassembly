@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Browser WASM Compiler</title>
     <script src="https://cdn.jsdelivr.net/npm/assemblyscript@0.28.19/dist/web.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/wabt@1.0.39/index.js"></script>
     <style>
       :root {
         color-scheme: dark;
@@ -215,11 +216,12 @@
       <header class="topbar">
         <div class="brand">
           <h1>Browser WASM Compiler</h1>
-          <span>Static AssemblyScript to WebAssembly playground</span>
+          <span>Static AssemblyScript and WAT to WebAssembly playground</span>
         </div>
         <div class="controls">
           <select id="language" aria-label="Language">
             <option value="assemblyscript">AssemblyScript</option>
+            <option value="wat">WAT</option>
           </select>
           <button id="compileButton" type="button">Compile</button>
           <button id="copyButton" type="button" class="secondary" disabled>

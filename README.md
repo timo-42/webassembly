@@ -1,11 +1,12 @@
 # Browser WASM Compiler
 
-A single static webpage for compiling AssemblyScript to WebAssembly directly in the browser.
+A single static webpage for compiling AssemblyScript or WebAssembly Text Format (WAT) to WebAssembly directly in the browser.
 
 ## What it does
 
-- Loads with a small AssemblyScript example in the source editor.
-- Compiles the source in-browser using the AssemblyScript compiler.
+- Loads with a small example in the source editor.
+- Supports AssemblyScript and WAT source input.
+- Compiles the source in-browser using the selected browser compiler.
 - Produces a `.wasm` module without a backend service.
 - Shows the compiled result as either:
   - `Text Format` (`.wat`)
@@ -38,4 +39,4 @@ Opening `index.html` directly from the filesystem is not recommended because bro
 
 ## Current scope
 
-The current implementation supports AssemblyScript only. Additional languages should be added only when their compiler can run fully in the browser and produce WebAssembly without a hidden backend service.
+The current implementation supports AssemblyScript and WAT. Additional languages should be added only when their compiler can run fully in the browser and produce WebAssembly without a hidden backend service.
