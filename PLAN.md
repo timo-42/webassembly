@@ -119,7 +119,7 @@ A language should only be added if its compiler can run fully in the browser as 
 1. Add **C** as the next real high-level language candidate.
 2. Treat C as an experimental/heavy compiler path.
 3. Validate browser-hosted compiler size, startup time, compile latency, and generated module ABI before exposing it as a default option.
-4. Status: **implemented as experimental**; ongoing validation should focus on startup time and deployment headers.
+4. Status: **implemented as experimental**; validated under a cross-origin-isolated local server. Keep visible with the experimental label and header requirement documented.
 
 ### Phase 4 — Experimental languages
 1. Spike **MoonBit** browser compiler integration.
@@ -139,4 +139,4 @@ A language should only be added if its compiler can run fully in the browser as 
 - Only one page (`index.html`) with bundled assets.
 
 ## Immediate next step
-- Validate the experimental C compiler path under a cross-origin-isolated static server and decide whether to keep it visible by default or hide it behind an explicit experimental toggle.
+- Spike MoonBit and Grain browser compiler integration before adding either to the UI.
