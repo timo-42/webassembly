@@ -10,20 +10,6 @@ const copyButton = document.querySelector("#copyButton");
 const outputFormatEl = document.querySelector("#outputFormat");
 const languageEl = document.querySelector("#language");
 
-const examples = {
-  assemblyscript: `export function main(): i32 {
-  return 21 + 21;
-}
-`,
-  wat: `(module
-  (func $main (result i32)
-    i32.const 42
-  )
-  (export "main" (func $main))
-)
-`,
-};
-
 let wasmBytes = null;
 let watText = "";
 let compileStdout = "";
@@ -211,6 +197,43 @@ async function compileAssemblyScript() {
   }
 }
 
+const compilers = [
+  {
+    id: "assemblyscript",
+    name: "AssemblyScript",
+    outputAdapter: "asc",
+    example: `export function main(): i32 {
+  return 21 + 21;
+}
+`,
+    compile: compileAssemblyScript,
+  },
+  {
+    id: "wat",
+    name: "WAT",
+    outputAdapter: "wabt",
+    example: `(module
+  (func $main (result i32)
+    i32.const 42
+  )
+  (export "main" (func $main))
+)
+`,
+    compile: compileWat,
+  },
+];
+
+const compilerById = new Map(compilers.map((compiler) => [compiler.id, compiler]));
+
+function getSelectedCompiler() {
+  const compiler = compilerById.get(languageEl.value);
+  if (!compiler) {
+    throw new Error(`Unknown compiler: ${languageEl.value}`);
+  }
+
+  return compiler;
+}
+
 async function getWabt() {
   if (!wabtPromise) {
     if (typeof globalThis.WabtModule !== "function") {
@@ -265,9 +288,7 @@ async function compileSelectedLanguage() {
   copyButton.disabled = true;
 
   try {
-    const result = languageEl.value === "wat"
-      ? await compileWat()
-      : await compileAssemblyScript();
+    const result = await getSelectedCompiler().compile();
     setBinary(result.binary, result.text, result.runResult, result.stdout, result.stderr);
     setStatus("Compiled");
   } catch (error) {
@@ -280,10 +301,21 @@ async function compileSelectedLanguage() {
 }
 
 function replaceExampleForLanguage() {
-  sourceEl.value = examples[languageEl.value];
+  sourceEl.value = getSelectedCompiler().example;
   clearBinary();
   outputEl.textContent = "Press Compile to generate a WebAssembly binary.";
   setStatus("Ready");
+}
+
+function populateLanguageSelector() {
+  languageEl.replaceChildren(
+    ...compilers.map((compiler) => {
+      const option = document.createElement("option");
+      option.value = compiler.id;
+      option.textContent = compiler.name;
+      return option;
+    }),
+  );
 }
 
 async function copyBinary() {
@@ -295,7 +327,8 @@ async function copyBinary() {
   setStatus("Copied base64");
 }
 
-sourceEl.value = examples.assemblyscript;
+populateLanguageSelector();
+replaceExampleForLanguage();
 
 compileButton.addEventListener("click", compileSelectedLanguage);
 copyButton.addEventListener("click", copyBinary);
