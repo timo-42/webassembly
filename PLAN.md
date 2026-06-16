@@ -3,20 +3,22 @@
 ## Goal
 Build a single static webpage where users paste code in a high-level language on the left and compile it in the browser to WebAssembly, then run it in the same page.
 
-## Recommended Approach (MVP first)
-Ship one guaranteed browser-native compile path first:
+## Current approach
+Ship a static browser-only playground with the lowest-risk compiler paths first:
 
-- **Language**: `AssemblyScript`
-- **Why**: `asc` (AssemblyScript compiler) runs as JS/WASM in the browser and directly emits `.wasm`.
+- **AssemblyScript**: `asc` runs in the browser and emits `.wasm` plus `.wat`.
+- **WAT**: `wabt.js` converts WebAssembly `Text Format` to `Binary Format`.
 - **Flow**:
-  - User enters AssemblyScript in left editor.
-  - Compile in browser using `asc`.
+  - User selects a language.
+  - The source editor loads a small example for that language.
+  - Compile in browser using that language's browser-hosted compiler.
   - Instantiate emitted module via `WebAssembly.instantiate`.
   - Show exported function output in a result panel.
 
 ### MVP behavior (required)
 
 - On page load, the source editor is pre-populated with a small AssemblyScript example.
+- When switching languages, the source editor is replaced with that language's small example.
 - Clicking `Compile` immediately compiles the current source entirely in browser.
 - If successful, render the result in an output panel with a selector for WebAssembly `Text Format` (`.wat`) or `Binary Format` (`.wasm`, shown as hex/base64), and provide the binary size.
 - Keep a visible path for users to download or copy the produced binary.
@@ -25,20 +27,49 @@ This keeps the entire system truly static (HTML/CSS/JS only).
 
 ## Language feasibility matrix
 
+### Selection rule
+
+A language should only be added if its compiler can run fully in the browser as JavaScript or WebAssembly and emit a `.wasm` module without a backend service.
+
 ### Reliable to compile to Wasm in-browser
 
 - **AssemblyScript**
-  - Status: **Good**
+  - Status: **Implemented / Good**
   - Tooling: `assemblyscript` package (`asc`) runs in browser.
 
+- **WAT**
+  - Status: **Implemented / Good**
+  - Tooling: `wabt.js` runs in browser and converts WebAssembly `Text Format` to `Binary Format`.
+  - Tradeoff: WAT is not a high-level language; it is WebAssembly's textual source format.
+
 - **C / C++** (via LLVM toolchain in browser)
-  - Status: **Possible, heavy**
-  - Tooling: Emscripten/Clang in-browser builds (typically `clang.js`-style packs) can produce Wasm modules.
+  - Status: **Best next high-level candidate, but heavy**
+  - Tooling: Browser-hosted Clang/LLVM or Wasmer-style compiler runtime can produce Wasm modules.
   - Tradeoff: large runtime/toolchain footprint and slower compile time.
+
+- **MoonBit**
+  - Status: **Promising / experimental**
+  - Tooling: Wasm-first language with a compiler story that may be embeddable.
+  - Tradeoff: needs a proof-of-concept before exposing in the UI.
+
+- **Grain**
+  - Status: **Promising / experimental**
+  - Tooling: Wasm-first language that compiles directly to WebAssembly.
+  - Tradeoff: browser-hosted compiler integration must be validated.
+
+### Possible but not recommended next
 
 - **Go** (TinyGo)
   - Status: **Possible, complex**
   - Tooling: TinyGo targets Wasm; a browser-hosted compiler path is possible but typically much heavier than AssemblyScript and requires careful version-specific glue.
+
+- **Rust**
+  - Status: **Good offline Wasm target, poor fit for static in-browser compilation**
+  - Tooling: `rustc` / `wasm-pack` are not a simple browser-hosted compiler path.
+
+- **Zig**
+  - Status: **Good offline Wasm target, poor fit for static in-browser compilation**
+  - Tooling: Zig supports Wasm targets, but browser-hosting the compiler/toolchain is a large integration problem.
 
 ### Not ideal for “code -> Wasm compiler in-browser” (good for running only)
 
@@ -50,12 +81,12 @@ This keeps the entire system truly static (HTML/CSS/JS only).
   - Status: **Runtime-in-browser, not native source-to-Wasm compilation path**
   - These can run scripts with interpreters in browser, but not a standard direct source-to-Wasm compile pipeline like AssemblyScript.
 
-## MVP implementation plan
+## Implementation roadmap
 
-### Phase 1 — Static shell + one compiler
+### Phase 1 — Static shell + browser-native compilers
 1. Create a single HTML page with:
    - Left editor (`textarea` or lightweight code editor) for source input.
-   - Language selector (start with AssemblyScript only).
+   - Language selector.
    - Compile button.
    - Output areas:
      - compiled Wasm in `Text Format` or `Binary Format`
@@ -63,8 +94,8 @@ This keeps the entire system truly static (HTML/CSS/JS only).
      - returned value / `stdout`.
 
 2. Add compile pipeline:
-   - Import `asc` from CDN/local package.
-   - Compile source to Wasm bytes in a Web Worker.
+   - Import browser-hosted compilers from pinned CDN versions.
+   - Compile source to Wasm bytes.
    - Instantiate module.
    - Execute a well-defined exported function (for example `main() -> i32`), and print result.
 
@@ -73,12 +104,27 @@ This keeps the entire system truly static (HTML/CSS/JS only).
    - Memory/performance guardrails.
    - Clear error handling for compile/runtime failures.
 
-### Phase 2 — Add more languages
-1. Add **C/C++** via a prebuilt in-browser LLVM/Clang toolchain path.
-2. Add optional **TinyGo** path if size/perf budget allows.
-3. Add language-specific output adapters (import handling, ABI expectations, required runtime glue).
+### Phase 2 — Compiler registry
+1. Refactor compiler definitions into a registry:
+   - `id`
+   - display name
+   - default example
+   - compile function
+   - expected output adapter
+2. Keep `AssemblyScript` and `WAT` as the reference implementations.
+3. Use the registry to populate the language selector and replace examples on language change.
 
-### Phase 3 — User experience polish
+### Phase 3 — Add next language
+1. Add **C** as the next real high-level language candidate.
+2. Treat C as an experimental/heavy compiler path.
+3. Validate browser-hosted compiler size, startup time, compile latency, and generated module ABI before exposing it as a default option.
+
+### Phase 4 — Experimental languages
+1. Spike **MoonBit** browser compiler integration.
+2. Spike **Grain** browser compiler integration.
+3. Only add either language to the UI after a proof-of-concept compiles a small `main() -> i32` example fully in browser.
+
+### Phase 5 — User experience polish
 1. Save recent snippets in `localStorage`.
 2. Add sample snippets per language.
 3. Keep UI minimal and deterministic: source panel left, outputs right.
@@ -91,4 +137,4 @@ This keeps the entire system truly static (HTML/CSS/JS only).
 - Only one page (`index.html`) with bundled assets.
 
 ## Immediate next step
-- Implement `index.html` + `app.js` for AssemblyScript MVP and validate the compile/instantiate/run loop before expanding language support.
+- Refactor current `AssemblyScript` and `WAT` compiler code into a compiler registry before adding C.
