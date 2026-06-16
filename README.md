@@ -14,10 +14,18 @@ A single static webpage for compiling AssemblyScript to WebAssembly directly in 
 
 ## Run locally
 
-Serve the directory with any static file server:
+Serve the directory with any static file server.
+
+Using `npx http-server`:
 
 ```sh
 npx http-server . -p 4173 -c-1
+```
+
+Using Python 3:
+
+```sh
+python3 -m http.server 4173
 ```
 
 Then open:
