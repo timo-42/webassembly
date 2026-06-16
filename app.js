@@ -9,6 +9,9 @@ const compileButton = document.querySelector("#compileButton");
 const copyButton = document.querySelector("#copyButton");
 const outputFormatEl = document.querySelector("#outputFormat");
 const languageEl = document.querySelector("#language");
+const sampleEl = document.querySelector("#sample");
+
+const storageKey = "browser-wasm-compiler-state-v1";
 
 let wasmBytes = null;
 let watText = "";
@@ -206,36 +209,99 @@ const compilers = [
     id: "assemblyscript",
     name: "AssemblyScript",
     outputAdapter: "asc",
-    example: `export function main(): i32 {
+    samples: [
+      {
+        id: "main",
+        name: "Return 42",
+        source: `export function main(): i32 {
   return 21 + 21;
 }
 `,
+      },
+      {
+        id: "add",
+        name: "Export add",
+        source: `export function add(a: i32, b: i32): i32 {
+  return a + b;
+}
+
+export function main(): i32 {
+  return add(20, 22);
+}
+`,
+      },
+    ],
     compile: compileAssemblyScript,
   },
   {
     id: "wat",
     name: "WAT",
     outputAdapter: "wabt",
-    example: `(module
+    samples: [
+      {
+        id: "main",
+        name: "Return 42",
+        source: `(module
   (func $main (result i32)
     i32.const 42
   )
   (export "main" (func $main))
 )
 `,
+      },
+      {
+        id: "add",
+        name: "Add constants",
+        source: `(module
+  (func $add (param $a i32) (param $b i32) (result i32)
+    local.get $a
+    local.get $b
+    i32.add
+  )
+  (func $main (result i32)
+    i32.const 20
+    i32.const 22
+    call $add
+  )
+  (export "main" (func $main))
+)
+`,
+      },
+    ],
     compile: compileWat,
   },
   {
     id: "c",
     name: "C (experimental)",
     outputAdapter: "wasmer-clang",
-    example: `#include <stdio.h>
+    samples: [
+      {
+        id: "hello",
+        name: "Hello stdout",
+        source: `#include <stdio.h>
 
 int main(void) {
   printf("Hello from C\\n");
   return 0;
 }
 `,
+      },
+      {
+        id: "loop",
+        name: "Loop sum",
+        source: `#include <stdio.h>
+
+int main(void) {
+  int sum = 0;
+  for (int i = 1; i <= 6; i++) {
+    sum += i;
+  }
+  printf("sum=%d\\n", sum);
+  return 0;
+}
+`,
+      },
+    ],
     compile: compileC,
   },
 ];
@@ -249,6 +315,35 @@ function getSelectedCompiler() {
   }
 
   return compiler;
+}
+
+function getDefaultSample(compiler) {
+  return compiler.samples[0];
+}
+
+function getSelectedSample(compiler) {
+  return compiler.samples.find((sample) => sample.id === sampleEl.value) || getDefaultSample(compiler);
+}
+
+function loadSavedState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    return saved && typeof saved === "object" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({
+      languageId: languageEl.value,
+      sampleId: sampleEl.value,
+      source: sourceEl.value,
+    }));
+  } catch {
+    // Persistence is a convenience; compilation should still work without it.
+  }
 }
 
 async function getWabt() {
@@ -375,6 +470,10 @@ async function compileC() {
 }
 
 async function compileSelectedLanguage() {
+  if (compileButton.disabled) {
+    return;
+  }
+
   clearBinary();
   outputEl.textContent = "Compiling...";
   setStatus("Compiling");
@@ -395,10 +494,13 @@ async function compileSelectedLanguage() {
 }
 
 function replaceExampleForLanguage() {
-  sourceEl.value = getSelectedCompiler().example;
+  const compiler = getSelectedCompiler();
+  populateSampleSelector(compiler);
+  sourceEl.value = getDefaultSample(compiler).source;
   clearBinary();
   outputEl.textContent = "Press Compile to generate a WebAssembly binary.";
   setStatus("Ready");
+  saveState();
 }
 
 function populateLanguageSelector() {
@@ -412,6 +514,50 @@ function populateLanguageSelector() {
   );
 }
 
+function populateSampleSelector(compiler) {
+  sampleEl.replaceChildren(
+    ...compiler.samples.map((sample) => {
+      const option = document.createElement("option");
+      option.value = sample.id;
+      option.textContent = sample.name;
+      return option;
+    }),
+  );
+}
+
+function replaceSourceWithSample() {
+  sourceEl.value = getSelectedSample(getSelectedCompiler()).source;
+  clearBinary();
+  outputEl.textContent = "Press Compile to generate a WebAssembly binary.";
+  setStatus("Ready");
+  saveState();
+}
+
+function restoreInitialState() {
+  populateLanguageSelector();
+
+  const saved = loadSavedState();
+  if (saved && compilerById.has(saved.languageId)) {
+    languageEl.value = saved.languageId;
+  }
+
+  const compiler = getSelectedCompiler();
+  populateSampleSelector(compiler);
+
+  if (saved && saved.languageId === compiler.id && typeof saved.source === "string") {
+    if (compiler.samples.some((sample) => sample.id === saved.sampleId)) {
+      sampleEl.value = saved.sampleId;
+    }
+    sourceEl.value = saved.source;
+  } else {
+    sourceEl.value = getDefaultSample(compiler).source;
+  }
+
+  clearBinary();
+  outputEl.textContent = "Press Compile to generate a WebAssembly binary.";
+  setStatus("Ready");
+}
+
 async function copyBinary() {
   if (!wasmBytes) {
     return;
@@ -421,10 +567,17 @@ async function copyBinary() {
   setStatus("Copied base64");
 }
 
-populateLanguageSelector();
-replaceExampleForLanguage();
+restoreInitialState();
 
 compileButton.addEventListener("click", compileSelectedLanguage);
 copyButton.addEventListener("click", copyBinary);
 outputFormatEl.addEventListener("change", renderOutput);
 languageEl.addEventListener("change", replaceExampleForLanguage);
+sampleEl.addEventListener("change", replaceSourceWithSample);
+sourceEl.addEventListener("input", saveState);
+document.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+    event.preventDefault();
+    compileSelectedLanguage();
+  }
+});

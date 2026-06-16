@@ -134,6 +134,7 @@ A language should only be added if its compiler can run fully in the browser as 
 2. Add sample snippets per language.
 3. Keep UI minimal and deterministic: source panel left, outputs right.
 4. Add keyboard shortcuts and accessibility labels.
+5. Status: **implemented** with local snippet persistence, sample selector, and `Ctrl/Cmd+Enter` compile shortcut.
 
 ## Constraints to enforce
 - No backend services for compile/run.
@@ -142,4 +143,4 @@ A language should only be added if its compiler can run fully in the browser as 
 - Only one page (`index.html`) with bundled assets.
 
 ## Immediate next step
-- Implement user experience polish: local snippet persistence, richer sample snippets per language, and keyboard shortcuts.
+- Continue improving experimental language coverage only after finding a browser-hosted compiler API that can emit `.wasm` without a backend.

@@ -6,12 +6,15 @@ A single static webpage for compiling AssemblyScript, WebAssembly Text Format (W
 
 - Loads with a small example in the source editor.
 - Supports AssemblyScript, WAT, and experimental C source input.
+- Provides multiple samples per language.
+- Saves the current language, sample, and source in `localStorage`.
 - Compiles the source in-browser using the selected browser compiler.
 - Produces a `.wasm` module without a backend service.
 - Shows the compiled result as either:
   - `Text Format` (`.wat`)
   - `Binary Format` (`.wasm`, displayed as hex bytes plus base64)
 - Shows binary size, exposes a download link, and invokes an exported `main()` function when available.
+- Compiles with `Ctrl+Enter` or `Cmd+Enter`.
 
 ## Run locally
 
