@@ -125,6 +125,9 @@ A language should only be added if its compiler can run fully in the browser as 
 1. Spike **MoonBit** browser compiler integration.
 2. Spike **Grain** browser compiler integration.
 3. Only add either language to the UI after a proof-of-concept compiles a small `main() -> i32` example fully in browser.
+4. Status: **spiked / not ready for UI**.
+   - MoonBit has a Wasm toolchain, but current public integration appears Node/bootstrap oriented rather than a drop-in browser compiler API.
+   - Grain compiles to WebAssembly, but a stable browser-hosted compiler API/CDN path still needs validation.
 
 ### Phase 5 — User experience polish
 1. Save recent snippets in `localStorage`.
@@ -139,4 +142,4 @@ A language should only be added if its compiler can run fully in the browser as 
 - Only one page (`index.html`) with bundled assets.
 
 ## Immediate next step
-- Spike MoonBit and Grain browser compiler integration before adding either to the UI.
+- Implement user experience polish: local snippet persistence, richer sample snippets per language, and keyboard shortcuts.
