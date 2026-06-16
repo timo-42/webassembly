@@ -15,8 +15,10 @@ let watText = "";
 let compileStdout = "";
 let compileStderr = "";
 let lastRunResult = null;
+let lastRunLabel = "main() returned";
 let downloadUrl = null;
 let wabtPromise = null;
+let wasmerPromise = null;
 
 function setStatus(message) {
   statusEl.textContent = message;
@@ -56,6 +58,7 @@ function clearBinary() {
   compileStdout = "";
   compileStderr = "";
   lastRunResult = null;
+  lastRunLabel = "main() returned";
   sizeEl.textContent = "0 bytes";
   copyButton.disabled = true;
   downloadLink.hidden = true;
@@ -86,7 +89,7 @@ function renderOutput() {
   }
 
   if (lastRunResult !== null) {
-    sections.push("", `main() returned: ${lastRunResult}`);
+    sections.push("", `${lastRunLabel}: ${lastRunResult}`);
   }
 
   if (compileStdout.trim()) {
@@ -100,10 +103,11 @@ function renderOutput() {
   outputEl.textContent = sections.join("\n");
 }
 
-function setBinary(bytes, text, runResult, stdout, stderr) {
+function setBinary(bytes, text, runResult, stdout, stderr, runLabel = "main() returned") {
   wasmBytes = bytes;
   watText = text;
   lastRunResult = runResult;
+  lastRunLabel = runLabel;
   compileStdout = stdout;
   compileStderr = stderr;
   sizeEl.textContent = `${bytes.length} bytes`;
@@ -221,6 +225,19 @@ const compilers = [
 `,
     compile: compileWat,
   },
+  {
+    id: "c",
+    name: "C (experimental)",
+    outputAdapter: "wasmer-clang",
+    example: `#include <stdio.h>
+
+int main(void) {
+  printf("Hello from C\\n");
+  return 0;
+}
+`,
+    compile: compileC,
+  },
 ];
 
 const compilerById = new Map(compilers.map((compiler) => [compiler.id, compiler]));
@@ -243,6 +260,18 @@ async function getWabt() {
   }
 
   return wabtPromise;
+}
+
+async function getWasmerSdk() {
+  if (!wasmerPromise) {
+    wasmerPromise = import("https://unpkg.com/@wasmer/sdk@0.10.0/dist/index.mjs")
+      .then(async (sdk) => {
+        await sdk.init();
+        return sdk;
+      });
+  }
+
+  return wasmerPromise;
 }
 
 async function compileWat() {
@@ -280,6 +309,71 @@ async function compileWat() {
   }
 }
 
+async function compileC() {
+  if (!globalThis.crossOriginIsolated) {
+    throw new Error(
+      "C compilation requires cross-origin isolation. Serve this page with Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp.",
+    );
+  }
+
+  setStatus("Fetching Clang");
+  const { Directory, Wasmer } = await getWasmerSdk();
+  const clang = await Wasmer.fromRegistry("clang/clang");
+  const project = new Directory();
+
+  await project.writeFile("example.c", sourceEl.value);
+  setStatus("Compiling C");
+
+  const instance = await clang.entrypoint.run({
+    args: ["/project/example.c", "-o", "/project/example.wasm"],
+    mount: { "/project": project },
+  });
+  const output = await instance.wait();
+
+  if (!output.ok) {
+    throw new Error(`Clang failed with exit code ${output.code}:\n${output.stderr}`);
+  }
+
+  const binary = toUint8Array(await project.readFile("example.wasm"));
+  let text = "";
+  let stderr = output.stderr || "";
+  let stdout = output.stdout || "";
+  let runResult = null;
+
+  try {
+    const wabt = await getWabt();
+    const module = wabt.readWasm(binary, { readDebugNames: true, threads: true });
+    try {
+      text = module.toText({ foldExprs: false, inlineExport: false });
+    } finally {
+      module.destroy();
+    }
+  } catch (error) {
+    stderr += `\nText Format conversion skipped: ${error.message || String(error)}`;
+  }
+
+  try {
+    setStatus("Running C");
+    const compiledProgram = await Wasmer.fromFile(binary);
+    const program = await compiledProgram.entrypoint.run();
+    const programOutput = await program.wait();
+    runResult = programOutput.code;
+    stdout += programOutput.stdout ? `\nProgram stdout:\n${programOutput.stdout}` : "";
+    stderr += programOutput.stderr ? `\nProgram stderr:\n${programOutput.stderr}` : "";
+  } catch (error) {
+    stderr += `\nRuntime invocation skipped: ${error.message || String(error)}`;
+  }
+
+  return {
+    binary,
+    text,
+    runResult,
+    stdout,
+    stderr,
+    runLabel: "program exit code",
+  };
+}
+
 async function compileSelectedLanguage() {
   clearBinary();
   outputEl.textContent = "Compiling...";
@@ -289,7 +383,7 @@ async function compileSelectedLanguage() {
 
   try {
     const result = await getSelectedCompiler().compile();
-    setBinary(result.binary, result.text, result.runResult, result.stdout, result.stderr);
+    setBinary(result.binary, result.text, result.runResult, result.stdout, result.stderr, result.runLabel);
     setStatus("Compiled");
   } catch (error) {
     clearBinary();

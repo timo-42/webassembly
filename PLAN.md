@@ -43,9 +43,9 @@ A language should only be added if its compiler can run fully in the browser as 
   - Tradeoff: WAT is not a high-level language; it is WebAssembly's textual source format.
 
 - **C / C++** (via LLVM toolchain in browser)
-  - Status: **Best next high-level candidate, but heavy**
-  - Tooling: Browser-hosted Clang/LLVM or Wasmer-style compiler runtime can produce Wasm modules.
-  - Tradeoff: large runtime/toolchain footprint and slower compile time.
+  - Status: **C implemented as experimental / C++ not yet implemented**
+  - Tooling: Wasmer's browser-hosted Clang package can produce Wasm modules.
+  - Tradeoff: large compiler download, slower compile time, and requires cross-origin isolation headers.
 
 - **MoonBit**
   - Status: **Promising / experimental**
@@ -113,11 +113,13 @@ A language should only be added if its compiler can run fully in the browser as 
    - expected output adapter
 2. Keep `AssemblyScript` and `WAT` as the reference implementations.
 3. Use the registry to populate the language selector and replace examples on language change.
+4. Status: **implemented**.
 
 ### Phase 3 — Add next language
 1. Add **C** as the next real high-level language candidate.
 2. Treat C as an experimental/heavy compiler path.
 3. Validate browser-hosted compiler size, startup time, compile latency, and generated module ABI before exposing it as a default option.
+4. Status: **implemented as experimental**; ongoing validation should focus on startup time and deployment headers.
 
 ### Phase 4 — Experimental languages
 1. Spike **MoonBit** browser compiler integration.
@@ -137,4 +139,4 @@ A language should only be added if its compiler can run fully in the browser as 
 - Only one page (`index.html`) with bundled assets.
 
 ## Immediate next step
-- Refactor current `AssemblyScript` and `WAT` compiler code into a compiler registry before adding C.
+- Validate the experimental C compiler path under a cross-origin-isolated static server and decide whether to keep it visible by default or hide it behind an explicit experimental toggle.
