@@ -3,6 +3,28 @@
 version = 4
 
 [[package]]
+name = "adamini"
+version = "0.1.0"
+dependencies = [
+ "cmini",
+ "language-core",
+ "serde_json",
+ "wasmparser",
+]
+
+[[package]]
+name = "adamini-wasm"
+version = "0.1.0"
+dependencies = [
+ "adamini",
+ "adapter-core",
+ "language-core",
+ "serde",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "adapter-core"
 version = "0.1.0"
 dependencies = [
@@ -481,6 +503,7 @@ dependencies = [
 name = "wasmc"
 version = "0.1.0"
 dependencies = [
+ "adamini",
  "adapter-core",
  "brainfuck",
  "cmini",

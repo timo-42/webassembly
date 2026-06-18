@@ -124,6 +124,10 @@ struct Language {
 
 fn get_language(language: &str) -> Result<Language, String> {
     match normalize_language(language).as_str() {
+        "ada" => Ok(Language {
+            info: adamini::language_info(),
+            compile: adamini::compile,
+        }),
         "brainfuck" => Ok(Language {
             info: brainfuck::language_info(),
             compile: brainfuck::compile,
@@ -157,7 +161,7 @@ fn get_language(language: &str) -> Result<Language, String> {
             compile: tinybasic::compile,
         }),
         _ => Err(format!(
-            "unknown language '{language}'. supported languages: brainfuck, c, cpp, go, objectpascal, rust, swift, tinybasic"
+            "unknown language '{language}'. supported languages: ada, brainfuck, c, cpp, go, objectpascal, rust, swift, tinybasic"
         )),
     }
 }
@@ -194,13 +198,37 @@ fn print_diagnostics(path: &Path, diagnostics: &[Diagnostic]) {
 
 fn print_help() {
     println!(
-        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  brainfuck\n  c\n  cpp\n  go\n  objectpascal\n  rust\n  swift\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
+        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  ada\n  brainfuck\n  c\n  cpp\n  go\n  objectpascal\n  rust\n  swift\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
     );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compile_writes_ada_wasm_and_js() {
+        let dir = test_dir("ada");
+        let source = dir.join("answer.adb");
+        fs::write(
+            &source,
+            "function Main return Integer is\nbegin\n    return 42;\nend Main;\n",
+        )
+        .expect("write source");
+
+        compile_command(vec![
+            "ada".to_owned(),
+            source.to_string_lossy().into_owned(),
+        ])
+        .expect("compile ada");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("AdaProgram"));
+        assert!(js.contains("exitCode"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn compile_writes_brainfuck_wasm_and_js() {
