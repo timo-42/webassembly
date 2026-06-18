@@ -1,0 +1,24 @@
+[workspace]
+members = [
+  "crates/adapter-core",
+  "crates/brainfuck",
+  "crates/brainfuck-wasm",
+  "crates/language-core",
+  "crates/tinybasic",
+  "crates/tinybasic-wasm",
+  "crates/wasmc",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+adapter-core = { path = "crates/adapter-core" }
+language-core = { path = "crates/language-core" }
+brainfuck = { path = "crates/brainfuck" }
+tinybasic = { path = "crates/tinybasic" }
+serde = { version = "1", features = ["derive"] }
+wasm-bindgen = "0.2"
+wasm-encoder = "0.240"

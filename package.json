@@ -1,0 +1,11 @@
+{
+  "name": "browser-wasm-language-tools-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:site": "bash scripts/build-site.sh"
+  },
+  "dependencies": {
+    "wabt": "1.0.39"
+  }
+}

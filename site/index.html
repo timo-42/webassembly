@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WASM Compiler Workbench</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./vendor/wabt/index.js"></script>
+  </head>
+  <body>
+    <main class="app">
+      <header class="toolbar">
+        <div class="brand">
+          <h1>WASM Compiler Workbench</h1>
+          <span id="languageSummary">Loading compilers</span>
+        </div>
+        <div class="controls">
+          <select id="languageSelect" aria-label="Compiler"></select>
+          <select id="exampleSelect" aria-label="Example"></select>
+          <button id="compileButton" type="button">Compile</button>
+        </div>
+      </header>
+
+      <section class="workspace" aria-label="Compiler workspace">
+        <div class="tab-list" role="tablist" aria-label="Workspace panes">
+          <button
+            id="tab-source"
+            type="button"
+            class="tab-button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-source"
+            data-tab="source"
+          >Source</button>
+          <button
+            id="tab-wasm"
+            type="button"
+            class="tab-button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-wasm"
+            data-tab="wasm"
+          >Output WASM</button>
+          <button
+            id="tab-adapter"
+            type="button"
+            class="tab-button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-adapter"
+            data-tab="adapter"
+          >JavaScript Adapter</button>
+          <button
+            id="tab-test"
+            type="button"
+            class="tab-button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-test"
+            data-tab="test"
+          >Adapter Test</button>
+        </div>
+
+        <section
+          id="panel-source"
+          class="pane source-pane"
+          role="tabpanel"
+          aria-labelledby="tab-source"
+          data-tab-panel="source"
+        >
+          <div class="pane-header">
+            <h2>Source</h2>
+            <button id="formatButton" type="button" class="secondary">Format</button>
+          </div>
+          <textarea id="sourceEditor" spellcheck="false" autocomplete="off"></textarea>
+        </section>
+
+        <section
+          id="panel-wasm"
+          class="pane"
+          role="tabpanel"
+          aria-labelledby="tab-wasm"
+          data-tab-panel="wasm"
+          hidden
+        >
+          <div class="pane-header">
+            <h2>Output WASM</h2>
+            <div class="pane-tools">
+              <span id="wasmMetric" class="metric">0 bytes</span>
+              <a
+                id="downloadLink"
+                class="download"
+                hidden
+                download="program.wasm"
+              >Download binary</a>
+            </div>
+          </div>
+          <pre id="wasmOutput">Compile a program to inspect WebAssembly text.</pre>
+        </section>
+
+        <section
+          id="panel-adapter"
+          class="pane"
+          role="tabpanel"
+          aria-labelledby="tab-adapter"
+          data-tab-panel="adapter"
+          hidden
+        >
+          <div class="pane-header">
+            <h2>JavaScript Adapter</h2>
+            <button id="copyAdapterButton" type="button" class="secondary">Copy</button>
+          </div>
+          <pre id="adapterOutput">Compile a program to generate adapter code.</pre>
+        </section>
+
+        <section
+          id="panel-test"
+          class="pane"
+          role="tabpanel"
+          aria-labelledby="tab-test"
+          data-tab-panel="test"
+          hidden
+        >
+          <div class="pane-header">
+            <h2>Adapter Test</h2>
+            <div class="pane-tools">
+              <button id="runAdapterTestButton" type="button" class="secondary" disabled>
+                Run
+              </button>
+              <span id="statusText" class="metric">Ready</span>
+            </div>
+          </div>
+          <div class="adapter-test-layout">
+            <section class="subpane">
+              <div class="subpane-header">
+                <h3>Console Output</h3>
+              </div>
+              <pre id="adapterRunOutput">Run the adapter test to see console output.</pre>
+            </section>
+            <section class="subpane">
+              <div class="subpane-header">
+                <h3>Adapter Test Code</h3>
+              </div>
+              <pre id="adapterTestOutput">Compile a program to see usage code.</pre>
+            </section>
+          </div>
+        </section>
+      </section>
+
+      <aside class="details" aria-label="Language details">
+        <section>
+          <h2>Features</h2>
+          <ul id="featureList"></ul>
+        </section>
+        <section>
+          <h2>Limitations</h2>
+          <ul id="limitationList"></ul>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

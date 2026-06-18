@@ -1,35 +1,139 @@
-# Browser WASM Compiler
+# Browser WASM Language Tools
 
-A single static webpage for compiling AssemblyScript, WebAssembly Text Format (WAT), or experimental C to WebAssembly directly in the browser.
+This project is the language-tooling layer for a future browser-only
+Godbolt-style WebAssembly playground. Each supported source language should be
+implemented as a Rust package that can compile to WebAssembly and run in the
+browser without a backend service.
 
-## What it does
+## Current Milestone
 
-- Loads with a small example in the source editor.
-- Supports AssemblyScript, WAT, and experimental C source input.
-- Provides multiple samples per language.
-- Saves the current language, sample, and source in `localStorage`.
-- Compiles the source in-browser using the selected browser compiler.
-- Produces a `.wasm` module without a backend service.
-- Shows the compiled result as either:
-  - `Text Format` (`.wat`)
-  - `Binary Format` (`.wasm`, displayed as hex bytes plus base64)
-- Shows binary size, exposes a download link, and invokes an exported `main()` function when available.
-- Compiles with `Ctrl+Enter` or `Cmd+Enter`.
+The current languages are Brainfuck and Tiny BASIC.
 
-## Run locally
+Implemented Brainfuck capabilities:
 
-Serve the directory with any static file server.
+- compile Brainfuck source into a runnable WebAssembly module
+- lint unmatched brackets and basic suspicious programs
+- format Brainfuck source into a stable layout
+- expose a browser-facing `wasm-bindgen` API
 
-Using `npx http-server`:
+Brainfuck semantics:
 
-```sh
-npx http-server . -p 4173 -c-1
+- cells are `u8`
+- `+` and `-` wrap
+- the data pointer starts at cell `0`
+- `<` and `>` wrap across a 30,000-cell tape
+- `.` writes one byte to an output buffer
+- `,` reads one byte from input, with EOF read as `0`
+
+## Workspace Layout
+
+```text
+crates/
+  language-core/   Shared result, diagnostic, metadata, and language info types.
+  brainfuck/       Brainfuck tokenizer, linter, formatter, and wasm emitter.
+  brainfuck-wasm/  wasm-bindgen wrapper for browser consumers.
 ```
 
-Using Python 3:
+Future languages should follow the same split: keep the implementation crate
+independent from the browser ABI, then add a thin wasm wrapper crate.
+
+Tiny BASIC follows the same pattern:
+
+```text
+crates/
+  tinybasic/       Tiny BASIC parser, linter, formatter, and wasm emitter.
+  tinybasic-wasm/  wasm-bindgen wrapper for browser consumers.
+```
+
+## Language Scope
+
+All supported languages compile exactly one source file at a time. Keep language
+packages intentionally simple:
+
+- accept one source string as compiler input
+- do not support project directories, module graphs, package managers, or file
+  system access
+- do not support user-provided include paths, imports, or multi-file linking
+- embed any required prelude, standard library, or runtime support inside the
+  Rust package or generated WebAssembly module
+- keep browser APIs shaped around `compile(source)`, `lint(source)`,
+  `formatSource(source)`, and `language_info()`
+
+Future UI work may show examples, tabs, or saved snippets, but compilation
+always uses one active source file.
+
+## Build And Test
+
+Run Rust tests:
 
 ```sh
-python3 -m http.server 4173
+cargo test
+```
+
+Build the browser package wasm artifact:
+
+```sh
+cargo build -p brainfuck-wasm --target wasm32-unknown-unknown
+cargo build -p tinybasic-wasm --target wasm32-unknown-unknown
+```
+
+The raw artifact is written to:
+
+```text
+target/wasm32-unknown-unknown/debug/brainfuck_wasm.wasm
+target/wasm32-unknown-unknown/debug/tinybasic_wasm.wasm
+```
+
+For browser integration, install `wasm-bindgen-cli` or use `wasm-pack` in a
+later UI milestone to generate the JavaScript loader around that wasm artifact.
+
+Build the native CLI:
+
+```sh
+cargo build -p wasmc
+```
+
+Compile a source file with the native CLI:
+
+```sh
+cargo run -p wasmc -- compile brainfuck examples/answer.bf
+cargo run -p wasmc -- compile tinybasic examples/answer.bas
+```
+
+`wasmc compile <language> <file>` writes `<stem>.wasm` and `<stem>.js` next to
+the source file. Use `-o <output-prefix>` to choose a different prefix:
+
+```sh
+cargo run -p wasmc -- compile tinybasic program.bas -o dist/program
+```
+
+The generated `.js` file is an importable runtime helper for the generated
+program wasm. Brainfuck helpers expose `load()`, `run(input)`, and
+`runText(input)`. Tiny BASIC helpers expose `load()` and `run(input)`, returning
+output text plus runtime status and error line.
+
+## Static Website
+
+The static website source lives in `site/`. The deployable output is generated
+into `dist/`.
+
+Install the browser build prerequisites:
+
+```sh
+npm install
+cargo install wasm-bindgen-cli --version 0.2.125
+```
+
+Build the site:
+
+```sh
+npm run build:site
+```
+
+Serve the generated static files:
+
+```sh
+python3 -m http.server 4173 -d dist
 ```
 
 Then open:
@@ -38,47 +142,70 @@ Then open:
 http://127.0.0.1:4173/
 ```
 
-Opening `index.html` directly from the filesystem is not recommended because browser module/import-map behavior is more reliable over HTTP.
+The website loads the compiler WASM packages locally, vendors WABT locally for
+WAT conversion, and has no CDN runtime dependency. Upload the contents of
+`dist/` to any static webserver.
 
-## Experimental C support
+## Browser API
 
-The C compiler uses Wasmer's browser-hosted Clang package. It downloads a large compiler package and requires cross-origin isolation headers:
+The `brainfuck-wasm` and `tinybasic-wasm` crates expose:
 
-```text
-Cross-Origin-Opener-Policy: same-origin
-Cross-Origin-Embedder-Policy: require-corp
-```
+- `language_info()`
+- `compile(source)`
+- `lint(source)`
+- `formatSource(source)`
 
-The basic `npx http-server` and `python3 -m http.server` commands are enough for AssemblyScript and WAT, but not for C.
+`language_info()` returns website-ready metadata: identifiers, display name,
+extensions, capabilities, descriptions, feature lists, limitations, runnable
+examples, and generated wasm runtime contracts. Runnable examples are defined
+in the compiler crates and reused by the Rust test suite, so examples shown by
+the website are expected to compile and run.
 
-One local option for C is this header-enabled static server:
+`compile(source)` returns a structured result. On success, `wasm` contains the
+compiled WebAssembly bytes. On invalid source, `ok` is false and diagnostics
+describe the problem.
 
-```sh
-node - <<'NODE'
-const http = require("http");
-const fs = require("fs");
-const path = require("path");
-const root = process.cwd();
-const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
+Generated Brainfuck modules export:
 
-http.createServer((req, res) => {
-  const url = new URL(req.url, "http://127.0.0.1:4173");
-  const requested = path.normalize(decodeURIComponent(url.pathname)).replace(/^[/\\]+/, "");
-  const file = path.join(root, requested || "index.html");
-  if (!file.startsWith(root)) return res.writeHead(403).end("Forbidden");
-  fs.readFile(file, (error, data) => {
-    if (error) return res.writeHead(404).end("Not found");
-    res.writeHead(200, {
-      "Content-Type": types[path.extname(file)] || "application/octet-stream",
-      "Cross-Origin-Opener-Policy": "same-origin",
-      "Cross-Origin-Embedder-Policy": "require-corp",
-    });
-    res.end(data);
-  });
-}).listen(4173, "127.0.0.1");
-NODE
-```
+- `memory`
+- `run(input_ptr: i32, input_len: i32) -> i32`
+- `output_ptr() -> i32`
+- `OUTPUT_PTR`
 
-## Current scope
+Write input bytes into exported memory at `input_ptr`, call `run`, then read
+`run`'s returned byte length from `output_ptr()`.
 
-The current implementation supports AssemblyScript, WAT, and experimental C. Additional languages should be added only when their compiler can run fully in the browser and produce WebAssembly without a hidden backend service.
+The generated module clears the Brainfuck tape at the start of each `run`.
+Place input bytes outside the tape region, for example at or after byte `60000`
+in the exported memory.
+
+## Tiny BASIC
+
+Tiny BASIC v1 supports classic line-numbered programs with one statement per
+line:
+
+- `LET A = expr` and `A = expr`
+- `PRINT expr` and `PRINT "text"`
+- `INPUT A`
+- `IF expr relop expr THEN line`
+- `GOTO line`
+- `GOSUB line`
+- `RETURN`
+- `END`
+- `REM comment`
+
+Values are signed 32-bit integers. Variables are single letters `A` through
+`Z`. Strings are supported only as `PRINT` literals.
+
+Generated Tiny BASIC modules export:
+
+- `memory`
+- `run(input_ptr: i32, input_len: i32) -> i32`
+- `output_ptr() -> i32`
+- `status() -> i32`
+- `error_line() -> i32`
+
+`run` returns the output byte length. Write input bytes into memory at
+`input_ptr`, call `run`, then read output bytes from `output_ptr()`. Runtime
+status `0` means OK; nonzero statuses report failures such as divide by zero,
+invalid input, bad `RETURN`, `GOSUB` stack overflow, or output overflow.
