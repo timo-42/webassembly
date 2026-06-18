@@ -128,12 +128,32 @@ fn get_language(language: &str) -> Result<Language, String> {
             info: brainfuck::language_info(),
             compile: brainfuck::compile,
         }),
+        "c" => Ok(Language {
+            info: cmini::language_info(),
+            compile: cmini::compile,
+        }),
+        "cpp" | "c++" | "cxx" => Ok(Language {
+            info: cppmini::language_info(),
+            compile: cppmini::compile,
+        }),
+        "go" | "golang" => Ok(Language {
+            info: gomini::language_info(),
+            compile: gomini::compile,
+        }),
+        "objectpascal" | "delphi" | "pascal" | "pas" => Ok(Language {
+            info: pasmini::language_info(),
+            compile: pasmini::compile,
+        }),
+        "rust" | "rs" => Ok(Language {
+            info: rustmini::language_info(),
+            compile: rustmini::compile,
+        }),
         "tinybasic" => Ok(Language {
             info: tinybasic::language_info(),
             compile: tinybasic::compile,
         }),
         _ => Err(format!(
-            "unknown language '{language}'. supported languages: brainfuck, tinybasic"
+            "unknown language '{language}'. supported languages: brainfuck, c, cpp, go, objectpascal, rust, tinybasic"
         )),
     }
 }
@@ -170,7 +190,7 @@ fn print_diagnostics(path: &Path, diagnostics: &[Diagnostic]) {
 
 fn print_help() {
     println!(
-        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  brainfuck\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
+        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  brainfuck\n  c\n  cpp\n  go\n  objectpascal\n  rust\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
     );
 }
 
@@ -217,6 +237,113 @@ mod tests {
         let js = fs::read_to_string(prefix.with_extension("js")).expect("read js");
         assert!(js.contains("TinyBasicProgram"));
         assert!(js.contains("Status"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn compile_writes_c_wasm_and_js() {
+        let dir = test_dir("c");
+        let source = dir.join("answer.c");
+        fs::write(&source, "int main(void) { return 42; }\n").expect("write source");
+
+        compile_command(vec!["c".to_owned(), source.to_string_lossy().into_owned()])
+            .expect("compile c");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("CProgram"));
+        assert!(js.contains("exitCode"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn compile_writes_cpp_wasm_and_js() {
+        let dir = test_dir("cpp");
+        let source = dir.join("answer.cpp");
+        fs::write(
+            &source,
+            "int main() {\n  // C++ comments are supported.\n  return 42;\n}\n",
+        )
+        .expect("write source");
+
+        compile_command(vec![
+            "c++".to_owned(),
+            source.to_string_lossy().into_owned(),
+        ])
+        .expect("compile cpp");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("CppProgram"));
+        assert!(js.contains("exitCode"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn compile_writes_go_wasm_and_js() {
+        let dir = test_dir("go");
+        let source = dir.join("answer.go");
+        fs::write(
+            &source,
+            "package main\n\nfunc run() int {\n    // Go comments are supported.\n    return 42\n}\n",
+        )
+        .expect("write source");
+
+        compile_command(vec!["go".to_owned(), source.to_string_lossy().into_owned()])
+            .expect("compile go");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("GoProgram"));
+        assert!(js.contains("exitCode"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn compile_writes_object_pascal_wasm_and_js() {
+        let dir = test_dir("objectpascal");
+        let source = dir.join("answer.pas");
+        fs::write(
+            &source,
+            "program Answer;\nbegin\n  Halt(6 * (7 + 1) div 2);\nend.\n",
+        )
+        .expect("write source");
+
+        compile_command(vec![
+            "delphi".to_owned(),
+            source.to_string_lossy().into_owned(),
+        ])
+        .expect("compile object pascal");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("ObjectPascalProgram"));
+        assert!(js.contains("exitCode"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn compile_writes_rust_wasm_and_js() {
+        let dir = test_dir("rust");
+        let source = dir.join("answer.rs");
+        fs::write(
+            &source,
+            "pub fn main() -> i32 {\n    // Rust comments are supported.\n    42\n}\n",
+        )
+        .expect("write source");
+
+        compile_command(vec!["rs".to_owned(), source.to_string_lossy().into_owned()])
+            .expect("compile rust");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("RustProgram"));
+        assert!(js.contains("exitCode"));
 
         let _ = fs::remove_dir_all(dir);
     }

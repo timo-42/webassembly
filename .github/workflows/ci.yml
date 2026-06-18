@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: cargo install wasm-bindgen-cli --version 0.2.125 --locked
+      - run: cargo test --workspace
+      - run: npm run build:site
+      - run: bash scripts/run-upstream-c-smoke.sh
+      - run: bash scripts/run-upstream-cpp-smoke.sh
+      - run: bash scripts/run-upstream-go-smoke.sh
+      - run: bash scripts/run-upstream-objectpascal-smoke.sh
+      - run: bash scripts/run-upstream-rust-smoke.sh

@@ -21,6 +21,11 @@ const tabPanels = Array.from(document.querySelectorAll("[data-tab-panel]"));
 const storageKey = "wasm-compiler-workbench-v1";
 const languageLoaders = {
   brainfuck: () => import("./pkg/brainfuck/brainfuck_wasm.js"),
+  c: () => import("./pkg/cmini/cmini_wasm.js"),
+  cpp: () => import("./pkg/cppmini/cppmini_wasm.js"),
+  go: () => import("./pkg/gomini/gomini_wasm.js"),
+  objectpascal: () => import("./pkg/pasmini/pasmini_wasm.js"),
+  rust: () => import("./pkg/rustmini/rustmini_wasm.js"),
   tinybasic: () => import("./pkg/tinybasic/tinybasic_wasm.js"),
 };
 
@@ -289,6 +294,16 @@ function formatConsoleOutput(output) {
 }
 
 function runCompiledProgram(languageId, instance, stdin) {
+  if (
+    languageId === "c" ||
+    languageId === "cpp" ||
+    languageId === "go" ||
+    languageId === "objectpascal" ||
+    languageId === "rust"
+  ) {
+    return String(instance.exports.run());
+  }
+
   const inputBytes = new TextEncoder().encode(stdin);
   const inputPtr = 60000;
   const memory = new Uint8Array(instance.exports.memory.buffer);

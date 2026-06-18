@@ -1,0 +1,135 @@
+# Language Selection
+
+The long-term goal is to grow toward ten popular languages that are commonly
+compiled to binary output. The current priority order uses the June 2026 TIOBE
+index as the popularity signal, then filters out languages that are primarily
+VM-first, interpreted, query, shell, or markup languages.
+
+This is a pragmatic project order, not a claim that popularity equals language
+quality. The browser compiler model also matters: each language must support a
+single source string and must compile without filesystem access, project graphs,
+package managers, or external link steps.
+
+## Current Order
+
+1. C
+2. C++
+3. Delphi/Object Pascal
+4. Rust
+5. Go
+6. Swift
+7. Ada
+8. Fortran
+9. Assembly
+10. Objective-C
+
+## Implemented So Far
+
+- Brainfuck: existing bootstrap compiler and byte-oriented wasm runtime.
+- Tiny BASIC: existing bootstrap compiler for simple line-numbered programs.
+- C: first popular compiled language slice. The initial subset accepts
+  `int main()` or `int main(void)` with one `return` expression, decimal `i32`
+  literals, parentheses, unary `+`/`-`, and `+ - * /`.
+- C++: second popular compiled language slice. The initial subset accepts the
+  same return-expression entry point as C, adds C++ line/block comments, and
+  deliberately avoids namespaces, classes, templates, overloads, references,
+  exceptions, and the standard library.
+- Delphi/Object Pascal: third popular compiled language slice. The initial
+  subset accepts an optional `program Name;`, a `begin ... end.` body, one
+  `Halt(expr)` or `Exit(expr)` statement, i32 arithmetic, Pascal `div`, and
+  Pascal comment forms.
+- Rust: fourth popular compiled language slice. The initial subset accepts a
+  single `fn main() -> i32` or `fn run() -> i32` item, a tail expression or
+  `return expr;`, comments, and i32 arithmetic.
+- Go: fifth popular compiled language slice. The initial subset accepts
+  `package main`, one `func main() int` or `func run() int`, comments, and i32
+  arithmetic in a single `return` expression.
+
+## Why C First
+
+C is the highest-ranked language in the filtered compiled-to-binary set and it
+fits this repository's one-file browser compiler constraint better than the
+larger runtime and toolchain requirements of C++, Rust, Go, Swift, Ada, or
+Fortran. A useful C subset can grow incrementally from expressions to locals,
+control flow, functions, pointers, and then limited library support.
+
+## Why C++ Second
+
+C++ is the second-highest language in the filtered compiled-to-binary order. It
+shares enough syntax with C that a tiny one-file `int main` subset can reuse the
+same WebAssembly runtime contract while establishing a separate C++ compiler
+surface. The first pass is intentionally conservative; later C++ passes should
+add declarations and statements before moving into C++-specific constructs.
+
+## Why Delphi/Object Pascal Third
+
+Delphi/Object Pascal is the third language in the filtered compiled-to-binary
+order. Delphi is a native-code toolchain family and Object Pascal has a compact
+program shape that fits this repository's one-file compiler model for a first
+slice. The initial implementation uses `Halt(expr)` or `Exit(expr)` as a
+process-style return value while leaving units, declarations, routines, classes,
+and RTL support for later passes.
+
+## Why Rust Fourth
+
+Rust is the fourth language in the filtered compiled-to-binary order and is a
+native-code systems language with strong current adoption. A first browser
+compiler slice can avoid Cargo, crates, ownership, borrowing, and standard
+library concerns by accepting one integer-returning function and compiling it to
+the repository's existing `run() -> i32` wasm runtime contract. Later passes
+should add `let` bindings and simple statements before approaching ownership or
+trait semantics.
+
+## Why Go Fifth
+
+Go is the fifth language in the filtered compiled-to-binary order and still
+fits the repository's browser compiler constraint once imports, modules,
+packages beyond `main`, and runtime services are set aside. A first slice can
+treat Go as one `package main` file with one integer-returning function and
+reuse the existing `run() -> i32` wasm contract while postponing declarations,
+statements, and the standard library.
+
+## Upstream Tests
+
+Only permissively licensed upstream tests should be downloaded dynamically by
+CI. Do not commit upstream test files to this repository.
+
+The current upstream smoke source is `rui314/chibicc` at commit
+`90d1f7f199cc55b13c7fdb5839d1409806633fdb`, which is MIT licensed. The workflow
+downloads the license and arithmetic test source at runtime, checks the expected
+license marker, uses a temporary directory outside the repository, extracts only
+simple return-expression assertions that match the implemented C subset, and
+compiles them locally.
+
+The C++ smoke script uses the same MIT-licensed chibicc arithmetic source as
+C-compatible C++ programs. This validates the shared arithmetic and return-value
+runtime for the initial C++ slice; it is not a C++ conformance suite. Broader
+C++-specific upstream suites, including LLVM/Clang tests under Apache-2.0 WITH
+LLVM-exception, require feature filtering before they are useful for this
+minimal subset.
+
+The Delphi/Object Pascal smoke script downloads `enif77/SharpPascal` at commit
+`6761d1aabe65dbfbca8aecf6e9cf3ae53e64effe`, verifies its MIT license, and
+downloads a tiny upstream Pascal resource program. SharpPascal's resource
+programs are broader than the first Object Pascal slice, so the script currently
+uses that upstream source as a license/source availability check and runs local
+first-slice `Halt(expr)` programs in a temporary directory for executable
+validation.
+
+The Rust smoke script downloads `rust-lang/rust` at commit
+`c55fad5a9048ad0f7cff2a4867a297647af9392b`, verifies its MIT/Apache-2.0 license
+files, downloads an upstream arithmetic UI test, extracts only simple
+`assert_eq!` division cases that fit the first Rust subset, and compiles
+generated local `fn main() -> i32` programs from a temporary directory outside
+the repository.
+
+The Go smoke script downloads `golang/go` at commit
+`6d1bcd100967062e45b4f0df2daebcf6df7a02d4`, verifies its BSD-style license,
+downloads `test/ken/divconst.go`, extracts constant divisors from the upstream
+integer-division test, and compiles generated local `package main` programs
+that exercise those same divisors within the first Go subset.
+
+Future C passes can also evaluate `nlsandler/writing-a-c-compiler-tests`, which
+is MIT licensed and staged for incremental C compiler development. Broader
+suites such as `c-testsuite` or LLVM's test suite need per-test license and
+feature filtering before use.

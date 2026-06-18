@@ -11,5 +11,10 @@ path = "src/main.rs"
 [dependencies]
 adapter-core.workspace = true
 brainfuck.workspace = true
+cmini.workspace = true
+cppmini.workspace = true
+gomini.workspace = true
 language-core.workspace = true
+pasmini.workspace = true
+rustmini.workspace = true
 tinybasic.workspace = true

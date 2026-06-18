@@ -7,7 +7,9 @@ browser without a backend service.
 
 ## Current Milestone
 
-The current languages are Brainfuck and Tiny BASIC.
+The current languages are Brainfuck, Tiny BASIC, a first-pass C subset, a
+first-pass C++ subset, a first-pass Delphi/Object Pascal subset, a first-pass
+Rust subset, and a first-pass Go subset.
 
 Implemented Brainfuck capabilities:
 
@@ -45,6 +47,30 @@ crates/
   tinybasic-wasm/  wasm-bindgen wrapper for browser consumers.
 ```
 
+The C subset is the first step toward the requested list of popular
+compiled-to-binary languages. C++ is the second step, Delphi/Object Pascal is
+the third step, Rust is the fourth step, and Go is the fifth step:
+
+```text
+crates/
+  cmini/       C subset parser, linter, formatter, and wasm emitter.
+  cmini-wasm/  wasm-bindgen wrapper for browser consumers.
+  cppmini/       C++ subset parser, linter, formatter, and wasm emitter.
+  cppmini-wasm/  wasm-bindgen wrapper for browser consumers.
+  gomini/        Go subset parser, linter, formatter, and wasm emitter.
+  gomini-wasm/   wasm-bindgen wrapper for browser consumers.
+  pasmini/       Delphi/Object Pascal subset parser, linter, formatter, and wasm emitter.
+  pasmini-wasm/  wasm-bindgen wrapper for browser consumers.
+  rustmini/       Rust subset parser, linter, formatter, and wasm emitter.
+  rustmini-wasm/  wasm-bindgen wrapper for browser consumers.
+```
+
+See [docs/language-selection.md](docs/language-selection.md) for the current
+language order, popularity filter, and upstream test policy.
+
+Upstream smoke validation downloads permissively licensed sources at runtime
+into temporary directories outside the repository and removes them on exit.
+
 ## Language Scope
 
 All supported languages compile exactly one source file at a time. Keep language
@@ -74,6 +100,11 @@ Build the browser package wasm artifact:
 
 ```sh
 cargo build -p brainfuck-wasm --target wasm32-unknown-unknown
+cargo build -p cmini-wasm --target wasm32-unknown-unknown
+cargo build -p cppmini-wasm --target wasm32-unknown-unknown
+cargo build -p gomini-wasm --target wasm32-unknown-unknown
+cargo build -p pasmini-wasm --target wasm32-unknown-unknown
+cargo build -p rustmini-wasm --target wasm32-unknown-unknown
 cargo build -p tinybasic-wasm --target wasm32-unknown-unknown
 ```
 
@@ -81,6 +112,11 @@ The raw artifact is written to:
 
 ```text
 target/wasm32-unknown-unknown/debug/brainfuck_wasm.wasm
+target/wasm32-unknown-unknown/debug/cmini_wasm.wasm
+target/wasm32-unknown-unknown/debug/cppmini_wasm.wasm
+target/wasm32-unknown-unknown/debug/gomini_wasm.wasm
+target/wasm32-unknown-unknown/debug/pasmini_wasm.wasm
+target/wasm32-unknown-unknown/debug/rustmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/tinybasic_wasm.wasm
 ```
 
@@ -97,6 +133,11 @@ Compile a source file with the native CLI:
 
 ```sh
 cargo run -p wasmc -- compile brainfuck examples/answer.bf
+cargo run -p wasmc -- compile c examples/answer.c
+cargo run -p wasmc -- compile cpp examples/answer.cpp
+cargo run -p wasmc -- compile go examples/answer.go
+cargo run -p wasmc -- compile objectpascal examples/answer.pas
+cargo run -p wasmc -- compile rust examples/answer.rs
 cargo run -p wasmc -- compile tinybasic examples/answer.bas
 ```
 
@@ -109,8 +150,10 @@ cargo run -p wasmc -- compile tinybasic program.bas -o dist/program
 
 The generated `.js` file is an importable runtime helper for the generated
 program wasm. Brainfuck helpers expose `load()`, `run(input)`, and
-`runText(input)`. Tiny BASIC helpers expose `load()` and `run(input)`, returning
-output text plus runtime status and error line.
+`runText(input)`. C, C++, Go, Delphi/Object Pascal, and Rust helpers expose
+`load()` and `run()`, returning an `exitCode`. Tiny BASIC helpers expose
+`load()` and `run(input)`, returning output text plus runtime status and error
+line.
 
 ## Static Website
 
@@ -148,7 +191,8 @@ WAT conversion, and has no CDN runtime dependency. Upload the contents of
 
 ## Browser API
 
-The `brainfuck-wasm` and `tinybasic-wasm` crates expose:
+The `brainfuck-wasm`, `cmini-wasm`, `cppmini-wasm`, `gomini-wasm`,
+`pasmini-wasm`, `rustmini-wasm`, and `tinybasic-wasm` crates expose:
 
 - `language_info()`
 - `compile(source)`
@@ -178,6 +222,103 @@ Write input bytes into exported memory at `input_ptr`, call `run`, then read
 The generated module clears the Brainfuck tape at the start of each `run`.
 Place input bytes outside the tape region, for example at or after byte `60000`
 in the exported memory.
+
+## C
+
+C v1 supports a deliberately small hosted-C-shaped subset:
+
+- `int main()` and `int main(void)`
+- exactly one `return expr;` statement
+- signed 32-bit decimal integer literals
+- parentheses, unary `+` and `-`, and binary `+ - * /`
+
+Generated C modules export:
+
+- `run() -> i32`
+
+The JavaScript adapter returns `{ exitCode }` from `run()`.
+
+## C++
+
+C++ v1 supports a deliberately small C++ subset:
+
+- `int main()` and `int main(void)`
+- exactly one `return expr;` statement
+- signed 32-bit decimal integer literals
+- parentheses, unary `+` and `-`, and binary `+ - * /`
+- `//` line comments and `/* block comments */`
+
+Generated C++ modules export:
+
+- `run() -> i32`
+
+The JavaScript adapter returns `{ exitCode }` from `run()`. This first slice is
+intentionally a C-compatible C++ subset; it does not support namespaces,
+classes, templates, overloads, references, exceptions, includes, macros,
+`iostream`, or the standard library.
+
+## Delphi/Object Pascal
+
+Delphi/Object Pascal v1 supports a deliberately small program subset:
+
+- optional `program Name;`
+- `begin ... end.`
+- exactly one `Halt(expr);` or `Exit(expr);` statement
+- signed 32-bit decimal integer literals
+- parentheses, unary `+` and `-`, binary `+`, `-`, `*`, and integer `div`
+- `{ ... }`, `(* ... *)`, and `//` comments
+- case-insensitive keywords
+
+Generated Delphi/Object Pascal modules export:
+
+- `run() -> i32`
+
+The JavaScript adapter returns `{ exitCode }` from `run()`. This first slice
+does not support `uses`, units, variables, procedures, functions, strings,
+records, classes, properties, exceptions, generics, WriteLn, the Delphi RTL, or
+Free Pascal compatibility modes.
+
+## Rust
+
+Rust v1 supports a deliberately small exported-function subset:
+
+- `fn main() -> i32` and `pub fn main() -> i32`
+- `fn run() -> i32` and `pub fn run() -> i32`
+- a body containing either one tail expression or `return expr;`
+- signed 32-bit decimal integer literals
+- parentheses, unary `+` and `-`, and binary `+ - * /`
+- `//` line comments and `/* block comments */`
+
+Generated Rust modules export:
+
+- `run() -> i32`
+
+Source functions named `main` or `run` both compile to the exported wasm
+`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This first
+slice does not support Cargo, crates, modules, `use`, `let`, `mut`, `if`, loops,
+macros, traits, generics, ownership analysis, borrow checking, `core`, `std`,
+panic behavior, or allocators.
+
+## Go
+
+Go v1 supports a deliberately small package subset:
+
+- exactly `package main`
+- `func main() int` and `func run() int`
+- exactly one `return expr` statement in the function body
+- signed 32-bit decimal integer literals
+- parentheses, unary `+` and `-`, and binary `+ - * /`
+- `//` line comments and `/* block comments */`
+
+Generated Go modules export:
+
+- `run() -> i32`
+
+Source functions named `main` or `run` both compile to the exported wasm
+`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This first
+slice does not support imports, modules, packages other than `main`, variable
+declarations, statements beyond `return`, methods, interfaces, generics,
+goroutines, channels, the standard library, or the Go runtime.
 
 ## Tiny BASIC
 
