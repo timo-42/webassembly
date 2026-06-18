@@ -24,6 +24,7 @@ const languageLoaders = {
   brainfuck: () => import("./pkg/brainfuck/brainfuck_wasm.js"),
   c: () => import("./pkg/cmini/cmini_wasm.js"),
   cpp: () => import("./pkg/cppmini/cppmini_wasm.js"),
+  fortran: () => import("./pkg/fortranmini/fortranmini_wasm.js"),
   go: () => import("./pkg/gomini/gomini_wasm.js"),
   objectpascal: () => import("./pkg/pasmini/pasmini_wasm.js"),
   rust: () => import("./pkg/rustmini/rustmini_wasm.js"),
@@ -300,6 +301,7 @@ function runCompiledProgram(languageId, instance, stdin) {
     languageId === "ada" ||
     languageId === "c" ||
     languageId === "cpp" ||
+    languageId === "fortran" ||
     languageId === "go" ||
     languageId === "objectpascal" ||
     languageId === "rust" ||

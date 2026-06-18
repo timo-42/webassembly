@@ -9,8 +9,8 @@ browser without a backend service.
 
 The current languages are Brainfuck, Tiny BASIC, a first-pass C subset, a
 first-pass C++ subset, a first-pass Delphi/Object Pascal subset, a first-pass
-Rust subset, a first-pass Go subset, a first-pass Swift subset, and a first-pass
-Ada subset.
+Rust subset, a first-pass Go subset, a first-pass Swift subset, a first-pass
+Ada subset, and a first-pass Fortran subset.
 
 Implemented Brainfuck capabilities:
 
@@ -51,7 +51,7 @@ crates/
 The C subset is the first step toward the requested list of popular
 compiled-to-binary languages. C++ is the second step, Delphi/Object Pascal is
 the third step, Rust is the fourth step, Go is the fifth step, Swift is the
-sixth step, and Ada is the seventh step:
+sixth step, Ada is the seventh step, and Fortran is the eighth step:
 
 ```text
 crates/
@@ -61,6 +61,8 @@ crates/
   cmini-wasm/  wasm-bindgen wrapper for browser consumers.
   cppmini/       C++ subset parser, linter, formatter, and wasm emitter.
   cppmini-wasm/  wasm-bindgen wrapper for browser consumers.
+  fortranmini/       Fortran subset parser, linter, formatter, and wasm emitter.
+  fortranmini-wasm/  wasm-bindgen wrapper for browser consumers.
   gomini/        Go subset parser, linter, formatter, and wasm emitter.
   gomini-wasm/   wasm-bindgen wrapper for browser consumers.
   pasmini/       Delphi/Object Pascal subset parser, linter, formatter, and wasm emitter.
@@ -109,6 +111,7 @@ cargo build -p brainfuck-wasm --target wasm32-unknown-unknown
 cargo build -p adamini-wasm --target wasm32-unknown-unknown
 cargo build -p cmini-wasm --target wasm32-unknown-unknown
 cargo build -p cppmini-wasm --target wasm32-unknown-unknown
+cargo build -p fortranmini-wasm --target wasm32-unknown-unknown
 cargo build -p gomini-wasm --target wasm32-unknown-unknown
 cargo build -p pasmini-wasm --target wasm32-unknown-unknown
 cargo build -p rustmini-wasm --target wasm32-unknown-unknown
@@ -123,6 +126,7 @@ target/wasm32-unknown-unknown/debug/brainfuck_wasm.wasm
 target/wasm32-unknown-unknown/debug/adamini_wasm.wasm
 target/wasm32-unknown-unknown/debug/cmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/cppmini_wasm.wasm
+target/wasm32-unknown-unknown/debug/fortranmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/gomini_wasm.wasm
 target/wasm32-unknown-unknown/debug/pasmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/rustmini_wasm.wasm
@@ -146,6 +150,7 @@ cargo run -p wasmc -- compile brainfuck examples/answer.bf
 cargo run -p wasmc -- compile ada examples/answer.adb
 cargo run -p wasmc -- compile c examples/answer.c
 cargo run -p wasmc -- compile cpp examples/answer.cpp
+cargo run -p wasmc -- compile fortran examples/answer.f90
 cargo run -p wasmc -- compile go examples/answer.go
 cargo run -p wasmc -- compile objectpascal examples/answer.pas
 cargo run -p wasmc -- compile rust examples/answer.rs
@@ -162,10 +167,10 @@ cargo run -p wasmc -- compile tinybasic program.bas -o dist/program
 
 The generated `.js` file is an importable runtime helper for the generated
 program wasm. Brainfuck helpers expose `load()`, `run(input)`, and
-`runText(input)`. Ada, C, C++, Go, Delphi/Object Pascal, Rust, and Swift helpers expose
-`load()` and `run()`, returning an `exitCode`. Tiny BASIC helpers expose
-`load()` and `run(input)`, returning output text plus runtime status and error
-line.
+`runText(input)`. Ada, C, C++, Fortran, Go, Delphi/Object Pascal, Rust, and
+Swift helpers expose `load()` and `run()`, returning an `exitCode`. Tiny BASIC
+helpers expose `load()` and `run(input)`, returning output text plus runtime
+status and error line.
 
 ## Static Website
 
@@ -203,8 +208,9 @@ WAT conversion, and has no CDN runtime dependency. Upload the contents of
 
 ## Browser API
 
-The `adamini-wasm`, `brainfuck-wasm`, `cmini-wasm`, `cppmini-wasm`, `gomini-wasm`,
-`pasmini-wasm`, `rustmini-wasm`, `swiftmini-wasm`, and `tinybasic-wasm` crates expose:
+The `adamini-wasm`, `brainfuck-wasm`, `cmini-wasm`, `cppmini-wasm`,
+`fortranmini-wasm`, `gomini-wasm`, `pasmini-wasm`, `rustmini-wasm`,
+`swiftmini-wasm`, and `tinybasic-wasm` crates expose:
 
 - `language_info()`
 - `compile(source)`
@@ -253,6 +259,27 @@ The JavaScript adapter returns `{ exitCode }` from `run()`.
 
 `mod` is reserved in the parser but intentionally not compiled yet; the current
 backend path still lowers through the C subset, which does not have `%` support.
+
+## Fortran
+
+Fortran v1 supports a deliberately small free-form subset:
+
+- `program main`
+- exactly one `stop expr` statement
+- an optional closing `end`, `end program`, or `end program main`
+- signed 32-bit decimal integer literals
+- parentheses, unary `+` and `-`, and binary `+ - * /`
+- `!` line comments
+- case-insensitive keywords and the `main` program name
+
+Generated Fortran modules export:
+
+- `run() -> i32`
+
+The JavaScript adapter returns `{ exitCode }` from `run()`. This first slice
+does not support declarations, implicit typing controls, `contains`, internal
+or external procedures, modules, intrinsic procedures, I/O, arrays, derived
+types, the Fortran runtime, or fixed-form source.
 
 ## C
 

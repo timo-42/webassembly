@@ -9,6 +9,8 @@ members = [
   "crates/cmini-wasm",
   "crates/cppmini",
   "crates/cppmini-wasm",
+  "crates/fortranmini",
+  "crates/fortranmini-wasm",
   "crates/gomini",
   "crates/gomini-wasm",
   "crates/language-core",
@@ -35,6 +37,7 @@ language-core = { path = "crates/language-core" }
 brainfuck = { path = "crates/brainfuck" }
 cmini = { path = "crates/cmini" }
 cppmini = { path = "crates/cppmini" }
+fortranmini = { path = "crates/fortranmini" }
 gomini = { path = "crates/gomini" }
 pasmini = { path = "crates/pasmini" }
 rustmini = { path = "crates/rustmini" }
