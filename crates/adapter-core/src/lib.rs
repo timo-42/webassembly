@@ -4,6 +4,15 @@ use std::path::Path;
 pub fn adapter_for_language(info: &LanguageInfo, wasm_file_name: &str) -> Option<String> {
     match normalized_language_id(&info.id).as_str() {
         "brainfuck" => Some(brainfuck_adapter(info, wasm_file_name)),
+        "c" => Some(exit_code_adapter(info, wasm_file_name, "CProgram")),
+        "cpp" => Some(exit_code_adapter(info, wasm_file_name, "CppProgram")),
+        "go" => Some(exit_code_adapter(info, wasm_file_name, "GoProgram")),
+        "objectpascal" => Some(exit_code_adapter(
+            info,
+            wasm_file_name,
+            "ObjectPascalProgram",
+        )),
+        "rust" => Some(exit_code_adapter(info, wasm_file_name, "RustProgram")),
         "tinybasic" => Some(tinybasic_adapter(info, wasm_file_name)),
         _ => None,
     }
@@ -17,6 +26,9 @@ pub fn adapter_test_for_language(
     let example = select_example(info, example_id);
     match normalized_language_id(&info.id).as_str() {
         "brainfuck" => Some(brainfuck_adapter_test(adapter_file_name, example)),
+        "c" | "cpp" | "go" | "objectpascal" | "rust" => {
+            Some(exit_code_adapter_test(adapter_file_name))
+        }
         "tinybasic" => Some(tinybasic_adapter_test(adapter_file_name, example)),
         _ => None,
     }
@@ -137,6 +149,39 @@ export class TinyBasicProgram {{
     )
 }
 
+fn exit_code_adapter(info: &LanguageInfo, wasm_file_name: &str, class_name: &str) -> String {
+    let wasm_name = js_string(wasm_file_name);
+    let language_name = js_string(&info.name);
+    let class_name = js_identifier(class_name);
+    format!(
+        r#"const DEFAULT_WASM_URL = new URL("{wasm_name}", import.meta.url);
+
+export const language = "{language_name}";
+
+export async function load(wasmUrl = DEFAULT_WASM_URL) {{
+  const module = wasmUrl instanceof WebAssembly.Module
+    ? wasmUrl
+    : await WebAssembly.compile(await (await fetch(wasmUrl)).arrayBuffer());
+  const instance = await WebAssembly.instantiate(module, {{}});
+  return new {class_name}(instance);
+}}
+
+export class {class_name} {{
+  constructor(instance) {{
+    this.instance = instance;
+    this.exports = instance.exports;
+  }}
+
+  run() {{
+    return {{
+      exitCode: this.exports.run(),
+    }};
+  }}
+}}
+"#
+    )
+}
+
 fn brainfuck_adapter_test(adapter_file_name: &str, example: Option<&LanguageExample>) -> String {
     let input = example.map(|example| example.stdin.as_str()).unwrap_or("");
     format!(
@@ -170,6 +215,18 @@ console.log(result.text);
     )
 }
 
+fn exit_code_adapter_test(adapter_file_name: &str) -> String {
+    format!(
+        r#"import {{ load }} from "./{}";
+
+const program = await load();
+const result = program.run();
+console.log(String(result.exitCode));
+"#,
+        js_string(adapter_file_name)
+    )
+}
+
 fn js_string(value: &str) -> String {
     value
         .replace('\\', "\\\\")
@@ -179,6 +236,13 @@ fn js_string(value: &str) -> String {
 
 fn js_literal(value: &str) -> String {
     format!("\"{}\"", js_string(value))
+}
+
+fn js_identifier(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '$')
+        .collect()
 }
 
 #[cfg(test)]
@@ -207,6 +271,61 @@ mod tests {
             .contains("Status.Ok"));
     }
 
+    #[test]
+    fn generates_c_adapter_and_test() {
+        let info = c_info();
+        assert!(adapter_for_language(&info, "program.wasm")
+            .expect("adapter")
+            .contains("CProgram"));
+        assert!(adapter_test_for_language(&info, "program.js", None)
+            .expect("test")
+            .contains("exitCode"));
+    }
+
+    #[test]
+    fn generates_cpp_adapter_and_test() {
+        let info = cpp_info();
+        assert!(adapter_for_language(&info, "program.wasm")
+            .expect("adapter")
+            .contains("CppProgram"));
+        assert!(adapter_test_for_language(&info, "program.js", None)
+            .expect("test")
+            .contains("exitCode"));
+    }
+
+    #[test]
+    fn generates_go_adapter_and_test() {
+        let info = go_info();
+        assert!(adapter_for_language(&info, "program.wasm")
+            .expect("adapter")
+            .contains("GoProgram"));
+        assert!(adapter_test_for_language(&info, "program.js", None)
+            .expect("test")
+            .contains("exitCode"));
+    }
+
+    #[test]
+    fn generates_object_pascal_adapter_and_test() {
+        let info = object_pascal_info();
+        assert!(adapter_for_language(&info, "program.wasm")
+            .expect("adapter")
+            .contains("ObjectPascalProgram"));
+        assert!(adapter_test_for_language(&info, "program.js", None)
+            .expect("test")
+            .contains("exitCode"));
+    }
+
+    #[test]
+    fn generates_rust_adapter_and_test() {
+        let info = rust_info();
+        assert!(adapter_for_language(&info, "program.wasm")
+            .expect("adapter")
+            .contains("RustProgram"));
+        assert!(adapter_test_for_language(&info, "program.js", None)
+            .expect("test")
+            .contains("exitCode"));
+    }
+
     fn brainfuck_info() -> LanguageInfo {
         LanguageInfo {
             id: "brainfuck".to_owned(),
@@ -221,6 +340,56 @@ mod tests {
         LanguageInfo {
             id: "tinybasic".to_owned(),
             name: "Tiny BASIC".to_owned(),
+            extensions: vec![],
+            capabilities: vec![],
+            docs: docs(),
+        }
+    }
+
+    fn c_info() -> LanguageInfo {
+        LanguageInfo {
+            id: "c".to_owned(),
+            name: "C".to_owned(),
+            extensions: vec![],
+            capabilities: vec![],
+            docs: docs(),
+        }
+    }
+
+    fn cpp_info() -> LanguageInfo {
+        LanguageInfo {
+            id: "cpp".to_owned(),
+            name: "C++".to_owned(),
+            extensions: vec![],
+            capabilities: vec![],
+            docs: docs(),
+        }
+    }
+
+    fn object_pascal_info() -> LanguageInfo {
+        LanguageInfo {
+            id: "objectpascal".to_owned(),
+            name: "Delphi/Object Pascal".to_owned(),
+            extensions: vec![],
+            capabilities: vec![],
+            docs: docs(),
+        }
+    }
+
+    fn go_info() -> LanguageInfo {
+        LanguageInfo {
+            id: "go".to_owned(),
+            name: "Go".to_owned(),
+            extensions: vec![],
+            capabilities: vec![],
+            docs: docs(),
+        }
+    }
+
+    fn rust_info() -> LanguageInfo {
+        LanguageInfo {
+            id: "rust".to_owned(),
+            name: "Rust".to_owned(),
             extensions: vec![],
             capabilities: vec![],
             docs: docs(),

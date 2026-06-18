@@ -3,7 +3,17 @@ members = [
   "crates/adapter-core",
   "crates/brainfuck",
   "crates/brainfuck-wasm",
+  "crates/cmini",
+  "crates/cmini-wasm",
+  "crates/cppmini",
+  "crates/cppmini-wasm",
+  "crates/gomini",
+  "crates/gomini-wasm",
   "crates/language-core",
+  "crates/pasmini",
+  "crates/pasmini-wasm",
+  "crates/rustmini",
+  "crates/rustmini-wasm",
   "crates/tinybasic",
   "crates/tinybasic-wasm",
   "crates/wasmc",
@@ -18,6 +28,11 @@ license = "MIT"
 adapter-core = { path = "crates/adapter-core" }
 language-core = { path = "crates/language-core" }
 brainfuck = { path = "crates/brainfuck" }
+cmini = { path = "crates/cmini" }
+cppmini = { path = "crates/cppmini" }
+gomini = { path = "crates/gomini" }
+pasmini = { path = "crates/pasmini" }
+rustmini = { path = "crates/rustmini" }
 tinybasic = { path = "crates/tinybasic" }
 serde = { version = "1", features = ["derive"] }
 wasm-bindgen = "0.2"

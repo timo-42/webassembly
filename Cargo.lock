@@ -50,6 +50,50 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
 
 [[package]]
+name = "cmini"
+version = "0.1.0"
+dependencies = [
+ "language-core",
+ "serde_json",
+ "wasm-encoder",
+ "wasmparser",
+]
+
+[[package]]
+name = "cmini-wasm"
+version = "0.1.0"
+dependencies = [
+ "adapter-core",
+ "cmini",
+ "language-core",
+ "serde",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "cppmini"
+version = "0.1.0"
+dependencies = [
+ "cmini",
+ "language-core",
+ "serde_json",
+ "wasmparser",
+]
+
+[[package]]
+name = "cppmini-wasm"
+version = "0.1.0"
+dependencies = [
+ "adapter-core",
+ "cppmini",
+ "language-core",
+ "serde",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -83,6 +127,28 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "gomini"
+version = "0.1.0"
+dependencies = [
+ "cmini",
+ "language-core",
+ "serde_json",
+ "wasmparser",
+]
+
+[[package]]
+name = "gomini-wasm"
+version = "0.1.0"
+dependencies = [
+ "adapter-core",
+ "gomini",
+ "language-core",
+ "serde",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -156,6 +222,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "pasmini"
+version = "0.1.0"
+dependencies = [
+ "cmini",
+ "language-core",
+ "serde_json",
+ "wasmparser",
+]
+
+[[package]]
+name = "pasmini-wasm"
+version = "0.1.0"
+dependencies = [
+ "adapter-core",
+ "language-core",
+ "pasmini",
+ "serde",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -177,6 +265,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924"
 dependencies = [
  "proc-macro2",
+]
+
+[[package]]
+name = "rustmini"
+version = "0.1.0"
+dependencies = [
+ "cmini",
+ "language-core",
+ "serde_json",
+ "wasmparser",
+]
+
+[[package]]
+name = "rustmini-wasm"
+version = "0.1.0"
+dependencies = [
+ "adapter-core",
+ "language-core",
+ "rustmini",
+ "serde",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -351,7 +461,12 @@ version = "0.1.0"
 dependencies = [
  "adapter-core",
  "brainfuck",
+ "cmini",
+ "cppmini",
+ "gomini",
  "language-core",
+ "pasmini",
+ "rustmini",
  "tinybasic",
 ]
 

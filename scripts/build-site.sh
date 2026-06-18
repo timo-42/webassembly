@@ -23,15 +23,45 @@ if [ ! -d node_modules/wabt ]; then
 fi
 
 rm -rf dist
-mkdir -p dist/pkg/brainfuck dist/pkg/tinybasic dist/vendor/wabt
+mkdir -p dist/pkg/brainfuck dist/pkg/cmini dist/pkg/cppmini dist/pkg/gomini dist/pkg/pasmini dist/pkg/rustmini dist/pkg/tinybasic dist/vendor/wabt
 
 cargo build -p brainfuck-wasm --target wasm32-unknown-unknown
+cargo build -p cmini-wasm --target wasm32-unknown-unknown
+cargo build -p cppmini-wasm --target wasm32-unknown-unknown
+cargo build -p gomini-wasm --target wasm32-unknown-unknown
+cargo build -p pasmini-wasm --target wasm32-unknown-unknown
+cargo build -p rustmini-wasm --target wasm32-unknown-unknown
 cargo build -p tinybasic-wasm --target wasm32-unknown-unknown
 
 wasm-bindgen \
   --target web \
   --out-dir dist/pkg/brainfuck \
   target/wasm32-unknown-unknown/debug/brainfuck_wasm.wasm
+
+wasm-bindgen \
+  --target web \
+  --out-dir dist/pkg/cmini \
+  target/wasm32-unknown-unknown/debug/cmini_wasm.wasm
+
+wasm-bindgen \
+  --target web \
+  --out-dir dist/pkg/cppmini \
+  target/wasm32-unknown-unknown/debug/cppmini_wasm.wasm
+
+wasm-bindgen \
+  --target web \
+  --out-dir dist/pkg/gomini \
+  target/wasm32-unknown-unknown/debug/gomini_wasm.wasm
+
+wasm-bindgen \
+  --target web \
+  --out-dir dist/pkg/pasmini \
+  target/wasm32-unknown-unknown/debug/pasmini_wasm.wasm
+
+wasm-bindgen \
+  --target web \
+  --out-dir dist/pkg/rustmini \
+  target/wasm32-unknown-unknown/debug/rustmini_wasm.wasm
 
 wasm-bindgen \
   --target web \
