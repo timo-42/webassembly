@@ -13,6 +13,7 @@ pub fn adapter_for_language(info: &LanguageInfo, wasm_file_name: &str) -> Option
             "ObjectPascalProgram",
         )),
         "rust" => Some(exit_code_adapter(info, wasm_file_name, "RustProgram")),
+        "swift" => Some(exit_code_adapter(info, wasm_file_name, "SwiftProgram")),
         "tinybasic" => Some(tinybasic_adapter(info, wasm_file_name)),
         _ => None,
     }
@@ -26,7 +27,7 @@ pub fn adapter_test_for_language(
     let example = select_example(info, example_id);
     match normalized_language_id(&info.id).as_str() {
         "brainfuck" => Some(brainfuck_adapter_test(adapter_file_name, example)),
-        "c" | "cpp" | "go" | "objectpascal" | "rust" => {
+        "c" | "cpp" | "go" | "objectpascal" | "rust" | "swift" => {
             Some(exit_code_adapter_test(adapter_file_name))
         }
         "tinybasic" => Some(tinybasic_adapter_test(adapter_file_name, example)),
@@ -326,6 +327,17 @@ mod tests {
             .contains("exitCode"));
     }
 
+    #[test]
+    fn generates_swift_adapter_and_test() {
+        let info = swift_info();
+        assert!(adapter_for_language(&info, "program.wasm")
+            .expect("adapter")
+            .contains("SwiftProgram"));
+        assert!(adapter_test_for_language(&info, "program.js", None)
+            .expect("test")
+            .contains("exitCode"));
+    }
+
     fn brainfuck_info() -> LanguageInfo {
         LanguageInfo {
             id: "brainfuck".to_owned(),
@@ -390,6 +402,16 @@ mod tests {
         LanguageInfo {
             id: "rust".to_owned(),
             name: "Rust".to_owned(),
+            extensions: vec![],
+            capabilities: vec![],
+            docs: docs(),
+        }
+    }
+
+    fn swift_info() -> LanguageInfo {
+        LanguageInfo {
+            id: "swift".to_owned(),
+            name: "Swift".to_owned(),
             extensions: vec![],
             capabilities: vec![],
             docs: docs(),

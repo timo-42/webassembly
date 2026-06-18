@@ -44,6 +44,9 @@ package managers, or external link steps.
 - Go: fifth popular compiled language slice. The initial subset accepts
   `package main`, one `func main() int` or `func run() int`, comments, and i32
   arithmetic in a single `return` expression.
+- Swift: sixth popular compiled language slice. The initial subset accepts one
+  `func main() -> Int32` or `func run() -> Int32`, a tail expression or
+  `return expr`, comments, and i32 arithmetic.
 
 ## Why C First
 
@@ -89,6 +92,16 @@ treat Go as one `package main` file with one integer-returning function and
 reuse the existing `run() -> i32` wasm contract while postponing declarations,
 statements, and the standard library.
 
+## Why Swift Sixth
+
+Swift is the sixth language in the filtered compiled-to-binary order and is a
+native-code language used across Apple platforms and server-side Swift. A first
+browser compiler slice can avoid SwiftPM, modules, imports, Foundation, the
+standard library, ARC, ABI details, and runtime services by accepting one
+integer-returning function and compiling it to the repository's existing
+`run() -> i32` wasm contract. Later passes should add local bindings and simple
+statements before approaching Swift-specific type-system or runtime behavior.
+
 ## Upstream Tests
 
 Only permissively licensed upstream tests should be downloaded dynamically by
@@ -128,6 +141,12 @@ The Go smoke script downloads `golang/go` at commit
 downloads `test/ken/divconst.go`, extracts constant divisors from the upstream
 integer-division test, and compiles generated local `package main` programs
 that exercise those same divisors within the first Go subset.
+
+The Swift smoke script downloads `swiftlang/swift` at commit
+`5b92e5c57d0058648761c5de01b7174f00337831`, verifies its Apache-2.0 license,
+downloads `test/Interpreter/binary_operator_perf.swift`, checks expected
+operator-test markers, and compiles local `func main() -> Int32` smoke programs
+that mirror compatible arithmetic from that source.
 
 Future C passes can also evaluate `nlsandler/writing-a-c-compiler-tests`, which
 is MIT licensed and staged for incremental C compiler development. Broader

@@ -17,4 +17,5 @@ gomini.workspace = true
 language-core.workspace = true
 pasmini.workspace = true
 rustmini.workspace = true
+swiftmini.workspace = true
 tinybasic.workspace = true

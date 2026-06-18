@@ -148,12 +148,16 @@ fn get_language(language: &str) -> Result<Language, String> {
             info: rustmini::language_info(),
             compile: rustmini::compile,
         }),
+        "swift" => Ok(Language {
+            info: swiftmini::language_info(),
+            compile: swiftmini::compile,
+        }),
         "tinybasic" => Ok(Language {
             info: tinybasic::language_info(),
             compile: tinybasic::compile,
         }),
         _ => Err(format!(
-            "unknown language '{language}'. supported languages: brainfuck, c, cpp, go, objectpascal, rust, tinybasic"
+            "unknown language '{language}'. supported languages: brainfuck, c, cpp, go, objectpascal, rust, swift, tinybasic"
         )),
     }
 }
@@ -190,7 +194,7 @@ fn print_diagnostics(path: &Path, diagnostics: &[Diagnostic]) {
 
 fn print_help() {
     println!(
-        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  brainfuck\n  c\n  cpp\n  go\n  objectpascal\n  rust\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
+        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  brainfuck\n  c\n  cpp\n  go\n  objectpascal\n  rust\n  swift\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
     );
 }
 
@@ -343,6 +347,30 @@ mod tests {
         assert!(dir.join("answer.wasm").exists());
         let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
         assert!(js.contains("RustProgram"));
+        assert!(js.contains("exitCode"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn compile_writes_swift_wasm_and_js() {
+        let dir = test_dir("swift");
+        let source = dir.join("answer.swift");
+        fs::write(
+            &source,
+            "func run() -> Int32 {\n    // Swift comments are supported.\n    return 42\n}\n",
+        )
+        .expect("write source");
+
+        compile_command(vec![
+            "swift".to_owned(),
+            source.to_string_lossy().into_owned(),
+        ])
+        .expect("compile swift");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("SwiftProgram"));
         assert!(js.contains("exitCode"));
 
         let _ = fs::remove_dir_all(dir);

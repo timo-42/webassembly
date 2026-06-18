@@ -26,6 +26,7 @@ const languageLoaders = {
   go: () => import("./pkg/gomini/gomini_wasm.js"),
   objectpascal: () => import("./pkg/pasmini/pasmini_wasm.js"),
   rust: () => import("./pkg/rustmini/rustmini_wasm.js"),
+  swift: () => import("./pkg/swiftmini/swiftmini_wasm.js"),
   tinybasic: () => import("./pkg/tinybasic/tinybasic_wasm.js"),
 };
 
@@ -299,7 +300,8 @@ function runCompiledProgram(languageId, instance, stdin) {
     languageId === "cpp" ||
     languageId === "go" ||
     languageId === "objectpascal" ||
-    languageId === "rust"
+    languageId === "rust" ||
+    languageId === "swift"
   ) {
     return String(instance.exports.run());
   }

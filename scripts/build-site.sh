@@ -23,7 +23,7 @@ if [ ! -d node_modules/wabt ]; then
 fi
 
 rm -rf dist
-mkdir -p dist/pkg/brainfuck dist/pkg/cmini dist/pkg/cppmini dist/pkg/gomini dist/pkg/pasmini dist/pkg/rustmini dist/pkg/tinybasic dist/vendor/wabt
+mkdir -p dist/pkg/brainfuck dist/pkg/cmini dist/pkg/cppmini dist/pkg/gomini dist/pkg/pasmini dist/pkg/rustmini dist/pkg/swiftmini dist/pkg/tinybasic dist/vendor/wabt
 
 cargo build -p brainfuck-wasm --target wasm32-unknown-unknown
 cargo build -p cmini-wasm --target wasm32-unknown-unknown
@@ -31,6 +31,7 @@ cargo build -p cppmini-wasm --target wasm32-unknown-unknown
 cargo build -p gomini-wasm --target wasm32-unknown-unknown
 cargo build -p pasmini-wasm --target wasm32-unknown-unknown
 cargo build -p rustmini-wasm --target wasm32-unknown-unknown
+cargo build -p swiftmini-wasm --target wasm32-unknown-unknown
 cargo build -p tinybasic-wasm --target wasm32-unknown-unknown
 
 wasm-bindgen \
@@ -62,6 +63,11 @@ wasm-bindgen \
   --target web \
   --out-dir dist/pkg/rustmini \
   target/wasm32-unknown-unknown/debug/rustmini_wasm.wasm
+
+wasm-bindgen \
+  --target web \
+  --out-dir dist/pkg/swiftmini \
+  target/wasm32-unknown-unknown/debug/swiftmini_wasm.wasm
 
 wasm-bindgen \
   --target web \
