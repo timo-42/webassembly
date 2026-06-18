@@ -2,6 +2,8 @@
 members = [
   "crates/adamini",
   "crates/adamini-wasm",
+  "crates/asmmini",
+  "crates/asmmini-wasm",
   "crates/adapter-core",
   "crates/brainfuck",
   "crates/brainfuck-wasm",
@@ -32,6 +34,7 @@ license = "MIT"
 
 [workspace.dependencies]
 adamini = { path = "crates/adamini" }
+asmmini = { path = "crates/asmmini" }
 adapter-core = { path = "crates/adapter-core" }
 language-core = { path = "crates/language-core" }
 brainfuck = { path = "crates/brainfuck" }
