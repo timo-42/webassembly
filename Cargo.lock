@@ -362,6 +362,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "swiftmini"
+version = "0.1.0"
+dependencies = [
+ "cmini",
+ "language-core",
+ "serde_json",
+ "wasmparser",
+]
+
+[[package]]
+name = "swiftmini-wasm"
+version = "0.1.0"
+dependencies = [
+ "adapter-core",
+ "language-core",
+ "serde",
+ "serde-wasm-bindgen",
+ "swiftmini",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "syn"
 version = "2.0.118"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -467,6 +489,7 @@ dependencies = [
  "language-core",
  "pasmini",
  "rustmini",
+ "swiftmini",
  "tinybasic",
 ]
 

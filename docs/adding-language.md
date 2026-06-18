@@ -55,10 +55,9 @@ npm run build:site
 Run relevant upstream smoke scripts when network access is available:
 
 ```sh
-bash scripts/run-upstream-c-smoke.sh
-bash scripts/run-upstream-cpp-smoke.sh
-bash scripts/run-upstream-objectpascal-smoke.sh
-bash scripts/run-upstream-rust-smoke.sh
+for script in scripts/run-upstream-*-smoke.sh; do
+  bash "$script"
+done
 ```
 
 The `work/` directory is a local orchestration log and must stay uncommitted.

@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SWIFT_COMMIT="${SWIFT_COMMIT:-5b92e5c57d0058648761c5de01b7174f00337831}"
+BASE_URL="https://raw.githubusercontent.com/swiftlang/swift/${SWIFT_COMMIT}"
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "missing required command: $1" >&2
+    exit 1
+  fi
+}
+
+fetch_to() {
+  local url="$1"
+  local dest="$2"
+  if ! curl -fsSL "$url" -o "$dest"; then
+    echo "failed to download $url" >&2
+    exit 1
+  fi
+}
+
+require_cmd cargo
+require_cmd curl
+require_cmd grep
+require_cmd node
+require_cmd mktemp
+
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/wasmc-upstream-swift-smoke.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+fetch_to "$BASE_URL/LICENSE.txt" "$TMP_DIR/LICENSE.txt"
+if ! grep -q "Apache License" "$TMP_DIR/LICENSE.txt" ||
+   ! grep -q "Version 2.0" "$TMP_DIR/LICENSE.txt"; then
+  echo "license check failed for swiftlang/swift ${SWIFT_COMMIT}: expected Apache-2.0 markers" >&2
+  exit 1
+fi
+
+fetch_to "$BASE_URL/test/Interpreter/binary_operator_perf.swift" "$TMP_DIR/binary_operator_perf.swift"
+if ! grep -q "var test2 =" "$TMP_DIR/binary_operator_perf.swift" ||
+   ! grep -q "CHECK: 100" "$TMP_DIR/binary_operator_perf.swift" ||
+   ! grep -q "let kWorldSize = 4096" "$TMP_DIR/binary_operator_perf.swift"; then
+  echo "unexpected upstream Swift operator test content" >&2
+  exit 1
+fi
+
+(
+  cd "$ROOT"
+  cargo build -p wasmc >/dev/null
+)
+
+cases=(
+  "100	1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1"
+  "10	1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1"
+  "1856	(4096 - (1 * (4096 / 32))) - (4096 / 2) - (4096 / 32) / 2"
+)
+
+index=0
+for case in "${cases[@]}"; do
+  expected="${case%%	*}"
+  expr="${case#*	}"
+  source="$TMP_DIR/case_${index}.swift"
+  output="$TMP_DIR/case_${index}"
+  cat >"$source" <<SRC
+func main() -> Int32 {
+    return $expr
+}
+SRC
+  (
+    cd "$ROOT"
+    cargo run -q -p wasmc -- compile swift "$source" -o "$output" >/dev/null
+  )
+  actual="$(node -e "const fs=require('fs'); WebAssembly.instantiate(fs.readFileSync('$output.wasm'), {}).then(({instance})=>console.log(instance.exports.run()))")"
+  if [ "$actual" != "$expected" ]; then
+    echo "Swift smoke case failed: expected $expected, got $actual for $expr" >&2
+    exit 1
+  fi
+  index=$((index + 1))
+done
+
+echo "verified Apache-2.0 upstream Swift operator source markers from swiftlang/swift ${SWIFT_COMMIT}; ran ${#cases[@]} local first-slice Swift smoke cases mirroring compatible arithmetic from that source"

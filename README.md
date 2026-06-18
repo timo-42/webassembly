@@ -9,7 +9,7 @@ browser without a backend service.
 
 The current languages are Brainfuck, Tiny BASIC, a first-pass C subset, a
 first-pass C++ subset, a first-pass Delphi/Object Pascal subset, a first-pass
-Rust subset, and a first-pass Go subset.
+Rust subset, a first-pass Go subset, and a first-pass Swift subset.
 
 Implemented Brainfuck capabilities:
 
@@ -49,7 +49,8 @@ crates/
 
 The C subset is the first step toward the requested list of popular
 compiled-to-binary languages. C++ is the second step, Delphi/Object Pascal is
-the third step, Rust is the fourth step, and Go is the fifth step:
+the third step, Rust is the fourth step, Go is the fifth step, and Swift is the
+sixth step:
 
 ```text
 crates/
@@ -63,6 +64,8 @@ crates/
   pasmini-wasm/  wasm-bindgen wrapper for browser consumers.
   rustmini/       Rust subset parser, linter, formatter, and wasm emitter.
   rustmini-wasm/  wasm-bindgen wrapper for browser consumers.
+  swiftmini/       Swift subset parser, linter, formatter, and wasm emitter.
+  swiftmini-wasm/  wasm-bindgen wrapper for browser consumers.
 ```
 
 See [docs/language-selection.md](docs/language-selection.md) for the current
@@ -105,6 +108,7 @@ cargo build -p cppmini-wasm --target wasm32-unknown-unknown
 cargo build -p gomini-wasm --target wasm32-unknown-unknown
 cargo build -p pasmini-wasm --target wasm32-unknown-unknown
 cargo build -p rustmini-wasm --target wasm32-unknown-unknown
+cargo build -p swiftmini-wasm --target wasm32-unknown-unknown
 cargo build -p tinybasic-wasm --target wasm32-unknown-unknown
 ```
 
@@ -117,6 +121,7 @@ target/wasm32-unknown-unknown/debug/cppmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/gomini_wasm.wasm
 target/wasm32-unknown-unknown/debug/pasmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/rustmini_wasm.wasm
+target/wasm32-unknown-unknown/debug/swiftmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/tinybasic_wasm.wasm
 ```
 
@@ -138,6 +143,7 @@ cargo run -p wasmc -- compile cpp examples/answer.cpp
 cargo run -p wasmc -- compile go examples/answer.go
 cargo run -p wasmc -- compile objectpascal examples/answer.pas
 cargo run -p wasmc -- compile rust examples/answer.rs
+cargo run -p wasmc -- compile swift examples/answer.swift
 cargo run -p wasmc -- compile tinybasic examples/answer.bas
 ```
 
@@ -150,7 +156,7 @@ cargo run -p wasmc -- compile tinybasic program.bas -o dist/program
 
 The generated `.js` file is an importable runtime helper for the generated
 program wasm. Brainfuck helpers expose `load()`, `run(input)`, and
-`runText(input)`. C, C++, Go, Delphi/Object Pascal, and Rust helpers expose
+`runText(input)`. C, C++, Go, Delphi/Object Pascal, Rust, and Swift helpers expose
 `load()` and `run()`, returning an `exitCode`. Tiny BASIC helpers expose
 `load()` and `run(input)`, returning output text plus runtime status and error
 line.
@@ -192,7 +198,7 @@ WAT conversion, and has no CDN runtime dependency. Upload the contents of
 ## Browser API
 
 The `brainfuck-wasm`, `cmini-wasm`, `cppmini-wasm`, `gomini-wasm`,
-`pasmini-wasm`, `rustmini-wasm`, and `tinybasic-wasm` crates expose:
+`pasmini-wasm`, `rustmini-wasm`, `swiftmini-wasm`, and `tinybasic-wasm` crates expose:
 
 - `language_info()`
 - `compile(source)`
@@ -319,6 +325,27 @@ Source functions named `main` or `run` both compile to the exported wasm
 slice does not support imports, modules, packages other than `main`, variable
 declarations, statements beyond `return`, methods, interfaces, generics,
 goroutines, channels, the standard library, or the Go runtime.
+
+## Swift
+
+Swift v1 supports a deliberately small function subset:
+
+- `func main() -> Int32` and `func run() -> Int32`
+- a body containing either one tail expression or `return expr`
+- signed 32-bit decimal integer literals
+- parentheses, unary `+` and `-`, and binary `+ - * /`
+- `//` line comments and `/* block comments */`
+
+Generated Swift modules export:
+
+- `run() -> i32`
+
+Source functions named `main` or `run` both compile to the exported wasm
+`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This first
+slice does not support imports, modules, SwiftPM, declarations beyond one
+function, variables, statements beyond `return`, optionals, closures, protocols,
+generics, classes, structs, enums, Foundation, the Swift standard library, or
+the Swift runtime.
 
 ## Tiny BASIC
 

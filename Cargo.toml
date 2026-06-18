@@ -14,6 +14,8 @@ members = [
   "crates/pasmini-wasm",
   "crates/rustmini",
   "crates/rustmini-wasm",
+  "crates/swiftmini",
+  "crates/swiftmini-wasm",
   "crates/tinybasic",
   "crates/tinybasic-wasm",
   "crates/wasmc",
@@ -33,6 +35,7 @@ cppmini = { path = "crates/cppmini" }
 gomini = { path = "crates/gomini" }
 pasmini = { path = "crates/pasmini" }
 rustmini = { path = "crates/rustmini" }
+swiftmini = { path = "crates/swiftmini" }
 tinybasic = { path = "crates/tinybasic" }
 serde = { version = "1", features = ["derive"] }
 wasm-bindgen = "0.2"
