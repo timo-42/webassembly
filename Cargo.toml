@@ -1,5 +1,7 @@
 [workspace]
 members = [
+  "crates/adamini",
+  "crates/adamini-wasm",
   "crates/adapter-core",
   "crates/brainfuck",
   "crates/brainfuck-wasm",
@@ -27,6 +29,7 @@ edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
+adamini = { path = "crates/adamini" }
 adapter-core = { path = "crates/adapter-core" }
 language-core = { path = "crates/language-core" }
 brainfuck = { path = "crates/brainfuck" }

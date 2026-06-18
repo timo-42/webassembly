@@ -9,6 +9,7 @@ name = "wasmc"
 path = "src/main.rs"
 
 [dependencies]
+adamini.workspace = true
 adapter-core.workspace = true
 brainfuck.workspace = true
 cmini.workspace = true

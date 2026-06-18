@@ -47,6 +47,9 @@ package managers, or external link steps.
 - Swift: sixth popular compiled language slice. The initial subset accepts one
   `func main() -> Int32` or `func run() -> Int32`, a tail expression or
   `return expr`, comments, and i32 arithmetic.
+- Ada: seventh popular compiled language slice. The initial subset accepts one
+  `function Main return Integer is begin return expr; end Main;` or `Run`
+  equivalent, Ada `--` comments, and i32 arithmetic.
 
 ## Why C First
 
@@ -102,6 +105,16 @@ integer-returning function and compiling it to the repository's existing
 `run() -> i32` wasm contract. Later passes should add local bindings and simple
 statements before approaching Swift-specific type-system or runtime behavior.
 
+## Why Ada Seventh
+
+Ada is the seventh language in the filtered compiled-to-binary order and is a
+native-code systems language with long-lived use in safety-critical and
+embedded domains. A first browser compiler slice can avoid context clauses,
+packages, project files, elaboration rules, and runtime library dependencies by
+accepting one Integer-returning function body and compiling it to the existing
+`run() -> i32` wasm contract. Later passes should add declarations and simple
+statements before approaching broader Ada unit and type-system behavior.
+
 ## Upstream Tests
 
 Only permissively licensed upstream tests should be downloaded dynamically by
@@ -147,6 +160,17 @@ The Swift smoke script downloads `swiftlang/swift` at commit
 downloads `test/Interpreter/binary_operator_perf.swift`, checks expected
 operator-test markers, and compiles local `func main() -> Int32` smoke programs
 that mirror compatible arithmetic from that source.
+
+The Ada smoke script downloads the `intro-to-ada/Increment` example subtree from
+`michelou/ada-examples` at commit
+`44ae9e67d60d1eaaffda2b04a87888a781df8857`, verifies the MIT license marker in
+that subtree's Makefile, checks that the Makefile builds the same source
+subtree, downloads the `Show_Increment` main plus `Increment_By` spec/body
+source files, checks the compatible `return I + Incr;` source marker, and
+compiles generated local `function Main return Integer` smoke programs that
+mirror that first-slice return arithmetic. Broader Ada conformance sources such
+as ACATS are useful future research targets but are too harness-heavy for this
+minimal subset.
 
 Future C passes can also evaluate `nlsandler/writing-a-c-compiler-tests`, which
 is MIT licensed and staged for incremental C compiler development. Broader
