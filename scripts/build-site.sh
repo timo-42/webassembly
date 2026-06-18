@@ -23,12 +23,13 @@ if [ ! -d node_modules/wabt ]; then
 fi
 
 rm -rf dist
-mkdir -p dist/pkg/adamini dist/pkg/brainfuck dist/pkg/cmini dist/pkg/cppmini dist/pkg/gomini dist/pkg/pasmini dist/pkg/rustmini dist/pkg/swiftmini dist/pkg/tinybasic dist/vendor/wabt
+mkdir -p dist/pkg/adamini dist/pkg/brainfuck dist/pkg/cmini dist/pkg/cppmini dist/pkg/fortranmini dist/pkg/gomini dist/pkg/pasmini dist/pkg/rustmini dist/pkg/swiftmini dist/pkg/tinybasic dist/vendor/wabt
 
 cargo build -p adamini-wasm --target wasm32-unknown-unknown
 cargo build -p brainfuck-wasm --target wasm32-unknown-unknown
 cargo build -p cmini-wasm --target wasm32-unknown-unknown
 cargo build -p cppmini-wasm --target wasm32-unknown-unknown
+cargo build -p fortranmini-wasm --target wasm32-unknown-unknown
 cargo build -p gomini-wasm --target wasm32-unknown-unknown
 cargo build -p pasmini-wasm --target wasm32-unknown-unknown
 cargo build -p rustmini-wasm --target wasm32-unknown-unknown
@@ -54,6 +55,11 @@ wasm-bindgen \
   --target web \
   --out-dir dist/pkg/cppmini \
   target/wasm32-unknown-unknown/debug/cppmini_wasm.wasm
+
+wasm-bindgen \
+  --target web \
+  --out-dir dist/pkg/fortranmini \
+  target/wasm32-unknown-unknown/debug/fortranmini_wasm.wasm
 
 wasm-bindgen \
   --target web \

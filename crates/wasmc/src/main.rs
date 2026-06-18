@@ -140,6 +140,10 @@ fn get_language(language: &str) -> Result<Language, String> {
             info: cppmini::language_info(),
             compile: cppmini::compile,
         }),
+        "fortran" | "f90" | "f95" | "f03" | "f08" => Ok(Language {
+            info: fortranmini::language_info(),
+            compile: fortranmini::compile,
+        }),
         "go" | "golang" => Ok(Language {
             info: gomini::language_info(),
             compile: gomini::compile,
@@ -161,7 +165,7 @@ fn get_language(language: &str) -> Result<Language, String> {
             compile: tinybasic::compile,
         }),
         _ => Err(format!(
-            "unknown language '{language}'. supported languages: ada, brainfuck, c, cpp, go, objectpascal, rust, swift, tinybasic"
+            "unknown language '{language}'. supported languages: ada, brainfuck, c, cpp, fortran, go, objectpascal, rust, swift, tinybasic"
         )),
     }
 }
@@ -198,7 +202,7 @@ fn print_diagnostics(path: &Path, diagnostics: &[Diagnostic]) {
 
 fn print_help() {
     println!(
-        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  ada\n  brainfuck\n  c\n  cpp\n  go\n  objectpascal\n  rust\n  swift\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
+        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  ada\n  brainfuck\n  c\n  cpp\n  fortran\n  go\n  objectpascal\n  rust\n  swift\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
     );
 }
 
@@ -309,6 +313,30 @@ mod tests {
         assert!(dir.join("answer.wasm").exists());
         let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
         assert!(js.contains("CppProgram"));
+        assert!(js.contains("exitCode"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn compile_writes_fortran_wasm_and_js() {
+        let dir = test_dir("fortran");
+        let source = dir.join("answer.f90");
+        fs::write(
+            &source,
+            "program main\n  ! Fortran comments are supported.\n  stop 42\nend program main\n",
+        )
+        .expect("write source");
+
+        compile_command(vec![
+            "fortran".to_owned(),
+            source.to_string_lossy().into_owned(),
+        ])
+        .expect("compile fortran");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("FortranProgram"));
         assert!(js.contains("exitCode"));
 
         let _ = fs::remove_dir_all(dir);

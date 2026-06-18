@@ -7,6 +7,7 @@ pub fn adapter_for_language(info: &LanguageInfo, wasm_file_name: &str) -> Option
         "brainfuck" => Some(brainfuck_adapter(info, wasm_file_name)),
         "c" => Some(exit_code_adapter(info, wasm_file_name, "CProgram")),
         "cpp" => Some(exit_code_adapter(info, wasm_file_name, "CppProgram")),
+        "fortran" => Some(exit_code_adapter(info, wasm_file_name, "FortranProgram")),
         "go" => Some(exit_code_adapter(info, wasm_file_name, "GoProgram")),
         "objectpascal" => Some(exit_code_adapter(
             info,
@@ -29,7 +30,7 @@ pub fn adapter_test_for_language(
     match normalized_language_id(&info.id).as_str() {
         "ada" => Some(exit_code_adapter_test(adapter_file_name)),
         "brainfuck" => Some(brainfuck_adapter_test(adapter_file_name, example)),
-        "c" | "cpp" | "go" | "objectpascal" | "rust" | "swift" => {
+        "c" | "cpp" | "fortran" | "go" | "objectpascal" | "rust" | "swift" => {
             Some(exit_code_adapter_test(adapter_file_name))
         }
         "tinybasic" => Some(tinybasic_adapter_test(adapter_file_name, example)),
@@ -308,6 +309,17 @@ mod tests {
     }
 
     #[test]
+    fn generates_fortran_adapter_and_test() {
+        let info = fortran_info();
+        assert!(adapter_for_language(&info, "program.wasm")
+            .expect("adapter")
+            .contains("FortranProgram"));
+        assert!(adapter_test_for_language(&info, "program.js", None)
+            .expect("test")
+            .contains("exitCode"));
+    }
+
+    #[test]
     fn generates_go_adapter_and_test() {
         let info = go_info();
         assert!(adapter_for_language(&info, "program.wasm")
@@ -395,6 +407,16 @@ mod tests {
         LanguageInfo {
             id: "cpp".to_owned(),
             name: "C++".to_owned(),
+            extensions: vec![],
+            capabilities: vec![],
+            docs: docs(),
+        }
+    }
+
+    fn fortran_info() -> LanguageInfo {
+        LanguageInfo {
+            id: "fortran".to_owned(),
+            name: "Fortran".to_owned(),
             extensions: vec![],
             capabilities: vec![],
             docs: docs(),

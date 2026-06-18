@@ -22,6 +22,7 @@ jobs:
       - run: bash scripts/run-upstream-ada-smoke.sh
       - run: bash scripts/run-upstream-c-smoke.sh
       - run: bash scripts/run-upstream-cpp-smoke.sh
+      - run: bash scripts/run-upstream-fortran-smoke.sh
       - run: bash scripts/run-upstream-go-smoke.sh
       - run: bash scripts/run-upstream-objectpascal-smoke.sh
       - run: bash scripts/run-upstream-rust-smoke.sh

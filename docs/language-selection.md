@@ -50,6 +50,9 @@ package managers, or external link steps.
 - Ada: seventh popular compiled language slice. The initial subset accepts one
   `function Main return Integer is begin return expr; end Main;` or `Run`
   equivalent, Ada `--` comments, and i32 arithmetic.
+- Fortran: eighth popular compiled language slice. The initial subset accepts
+  one free-form `program main` with one `stop expr`, optional `end` forms,
+  Fortran `!` comments, and i32 arithmetic.
 
 ## Why C First
 
@@ -115,6 +118,16 @@ accepting one Integer-returning function body and compiling it to the existing
 `run() -> i32` wasm contract. Later passes should add declarations and simple
 statements before approaching broader Ada unit and type-system behavior.
 
+## Why Fortran Eighth
+
+Fortran is the eighth language in the filtered compiled-to-binary order and
+remains relevant in scientific and numerical computing. A first browser
+compiler slice can avoid declarations, modules, intrinsics, arrays, I/O, and
+runtime-library dependencies by accepting one free-form `program main` with one
+`stop` expression and compiling it to the existing `run() -> i32` wasm
+contract. Later passes should add declarations and simple executable statements
+before approaching broader Fortran program-unit and type semantics.
+
 ## Upstream Tests
 
 Only permissively licensed upstream tests should be downloaded dynamically by
@@ -171,6 +184,14 @@ compiles generated local `function Main return Integer` smoke programs that
 mirror that first-slice return arithmetic. Broader Ada conformance sources such
 as ACATS are useful future research targets but are too harness-heavy for this
 minimal subset.
+
+The Fortran smoke script downloads `lfortran/lfortran` at commit
+`9313a2926958dc8814e892f491a9dc49fe1192a6`, verifies its BSD-3 license markers,
+downloads an upstream `tests/stop.f90` source with the compatible `(2+3)*5`
+constant expression, checks a broader `integration_tests/do_loop_02.f90`
+`program main` arithmetic/error-stop source marker, and compiles generated
+local `program main` smoke programs that mirror compatible arithmetic from
+those sources.
 
 Future C passes can also evaluate `nlsandler/writing-a-c-compiler-tests`, which
 is MIT licensed and staged for incremental C compiler development. Broader
