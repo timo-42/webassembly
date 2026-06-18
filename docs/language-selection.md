@@ -53,6 +53,9 @@ package managers, or external link steps.
 - Fortran: eighth popular compiled language slice. The initial subset accepts
   one free-form `program main` with one `stop expr`, optional `end` forms,
   Fortran `!` comments, and i32 arithmetic.
+- Assembly: ninth popular compiled language slice. The initial subset accepts
+  a tiny x86-64/Intel-shaped `main:` or `run:` block with EAX immediate
+  arithmetic and `ret`.
 
 ## Why C First
 
@@ -128,6 +131,16 @@ runtime-library dependencies by accepting one free-form `program main` with one
 contract. Later passes should add declarations and simple executable statements
 before approaching broader Fortran program-unit and type semantics.
 
+## Why Assembly Ninth
+
+Assembly is the ninth language in the filtered compiled-to-binary order. It is
+not one language in the same sense as C or Fortran, so the first slice uses a
+small x86-64/Intel-shaped source surface that fits the repository's browser
+compiler model: one source string, one entry label, and EAX immediate
+arithmetic compiled to the existing `run() -> i32` wasm contract. Later passes
+should add sections, more registers, memory operands, labels, jumps, and ABI
+shapes before approaching object-file or machine-code assembly behavior.
+
 ## Upstream Tests
 
 Only permissively licensed upstream tests should be downloaded dynamically by
@@ -192,6 +205,14 @@ constant expression, checks a broader `integration_tests/do_loop_02.f90`
 `program main` arithmetic/error-stop source marker, and compiles generated
 local `program main` smoke programs that mirror compatible arithmetic from
 those sources.
+
+The Assembly smoke script downloads `santi224m/learn-nasm` at commit
+`a3dedc7badfd6484ebce81949ab6f7c20b82072b`, verifies its MIT license markers,
+downloads upstream NASM arithmetic examples, checks `global _start`, `mov`,
+`add`, and `imul` markers, and compiles generated local Intel-shaped
+`main:`/EAX smoke programs that fit the first Assembly subset. The upstream
+examples use Linux `_start`, memory operands, and syscall exits, so they are
+used as license/source markers rather than compiled directly.
 
 Future C passes can also evaluate `nlsandler/writing-a-c-compiler-tests`, which
 is MIT licensed and staged for incremental C compiler development. Broader

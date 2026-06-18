@@ -128,6 +128,10 @@ fn get_language(language: &str) -> Result<Language, String> {
             info: adamini::language_info(),
             compile: adamini::compile,
         }),
+        "assembly" | "asm" | "s" => Ok(Language {
+            info: asmmini::language_info(),
+            compile: asmmini::compile,
+        }),
         "brainfuck" => Ok(Language {
             info: brainfuck::language_info(),
             compile: brainfuck::compile,
@@ -165,7 +169,7 @@ fn get_language(language: &str) -> Result<Language, String> {
             compile: tinybasic::compile,
         }),
         _ => Err(format!(
-            "unknown language '{language}'. supported languages: ada, brainfuck, c, cpp, fortran, go, objectpascal, rust, swift, tinybasic"
+            "unknown language '{language}'. supported languages: ada, assembly, brainfuck, c, cpp, fortran, go, objectpascal, rust, swift, tinybasic"
         )),
     }
 }
@@ -202,7 +206,7 @@ fn print_diagnostics(path: &Path, diagnostics: &[Diagnostic]) {
 
 fn print_help() {
     println!(
-        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  ada\n  brainfuck\n  c\n  cpp\n  fortran\n  go\n  objectpascal\n  rust\n  swift\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
+        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  ada\n  assembly\n  brainfuck\n  c\n  cpp\n  fortran\n  go\n  objectpascal\n  rust\n  swift\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
     );
 }
 
@@ -229,6 +233,30 @@ mod tests {
         assert!(dir.join("answer.wasm").exists());
         let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
         assert!(js.contains("AdaProgram"));
+        assert!(js.contains("exitCode"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn compile_writes_assembly_wasm_and_js() {
+        let dir = test_dir("assembly");
+        let source = dir.join("answer.asm");
+        fs::write(
+            &source,
+            "global main\nmain:\n  ; Assembly comments are supported.\n  mov eax, 42\n  ret\n",
+        )
+        .expect("write source");
+
+        compile_command(vec![
+            "asm".to_owned(),
+            source.to_string_lossy().into_owned(),
+        ])
+        .expect("compile assembly");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("AssemblyProgram"));
         assert!(js.contains("exitCode"));
 
         let _ = fs::remove_dir_all(dir);

@@ -21,6 +21,7 @@ const tabPanels = Array.from(document.querySelectorAll("[data-tab-panel]"));
 const storageKey = "wasm-compiler-workbench-v1";
 const languageLoaders = {
   ada: () => import("./pkg/adamini/adamini_wasm.js"),
+  assembly: () => import("./pkg/asmmini/asmmini_wasm.js"),
   brainfuck: () => import("./pkg/brainfuck/brainfuck_wasm.js"),
   c: () => import("./pkg/cmini/cmini_wasm.js"),
   cpp: () => import("./pkg/cppmini/cppmini_wasm.js"),
@@ -299,6 +300,7 @@ function formatConsoleOutput(output) {
 function runCompiledProgram(languageId, instance, stdin) {
   if (
     languageId === "ada" ||
+    languageId === "assembly" ||
     languageId === "c" ||
     languageId === "cpp" ||
     languageId === "fortran" ||

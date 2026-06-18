@@ -10,7 +10,7 @@ browser without a backend service.
 The current languages are Brainfuck, Tiny BASIC, a first-pass C subset, a
 first-pass C++ subset, a first-pass Delphi/Object Pascal subset, a first-pass
 Rust subset, a first-pass Go subset, a first-pass Swift subset, a first-pass
-Ada subset, and a first-pass Fortran subset.
+Ada subset, a first-pass Fortran subset, and a first-pass Assembly subset.
 
 Implemented Brainfuck capabilities:
 
@@ -51,12 +51,15 @@ crates/
 The C subset is the first step toward the requested list of popular
 compiled-to-binary languages. C++ is the second step, Delphi/Object Pascal is
 the third step, Rust is the fourth step, Go is the fifth step, Swift is the
-sixth step, Ada is the seventh step, and Fortran is the eighth step:
+sixth step, Ada is the seventh step, Fortran is the eighth step, and Assembly
+is the ninth step:
 
 ```text
 crates/
   adamini/       Ada subset parser, linter, formatter, and wasm emitter.
   adamini-wasm/  wasm-bindgen wrapper for browser consumers.
+  asmmini/       Assembly subset parser, linter, formatter, and wasm emitter.
+  asmmini-wasm/  wasm-bindgen wrapper for browser consumers.
   cmini/       C subset parser, linter, formatter, and wasm emitter.
   cmini-wasm/  wasm-bindgen wrapper for browser consumers.
   cppmini/       C++ subset parser, linter, formatter, and wasm emitter.
@@ -109,6 +112,7 @@ Build the browser package wasm artifact:
 ```sh
 cargo build -p brainfuck-wasm --target wasm32-unknown-unknown
 cargo build -p adamini-wasm --target wasm32-unknown-unknown
+cargo build -p asmmini-wasm --target wasm32-unknown-unknown
 cargo build -p cmini-wasm --target wasm32-unknown-unknown
 cargo build -p cppmini-wasm --target wasm32-unknown-unknown
 cargo build -p fortranmini-wasm --target wasm32-unknown-unknown
@@ -124,6 +128,7 @@ The raw artifact is written to:
 ```text
 target/wasm32-unknown-unknown/debug/brainfuck_wasm.wasm
 target/wasm32-unknown-unknown/debug/adamini_wasm.wasm
+target/wasm32-unknown-unknown/debug/asmmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/cmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/cppmini_wasm.wasm
 target/wasm32-unknown-unknown/debug/fortranmini_wasm.wasm
@@ -148,6 +153,7 @@ Compile a source file with the native CLI:
 ```sh
 cargo run -p wasmc -- compile brainfuck examples/answer.bf
 cargo run -p wasmc -- compile ada examples/answer.adb
+cargo run -p wasmc -- compile assembly examples/answer.asm
 cargo run -p wasmc -- compile c examples/answer.c
 cargo run -p wasmc -- compile cpp examples/answer.cpp
 cargo run -p wasmc -- compile fortran examples/answer.f90
@@ -167,10 +173,10 @@ cargo run -p wasmc -- compile tinybasic program.bas -o dist/program
 
 The generated `.js` file is an importable runtime helper for the generated
 program wasm. Brainfuck helpers expose `load()`, `run(input)`, and
-`runText(input)`. Ada, C, C++, Fortran, Go, Delphi/Object Pascal, Rust, and
-Swift helpers expose `load()` and `run()`, returning an `exitCode`. Tiny BASIC
-helpers expose `load()` and `run(input)`, returning output text plus runtime
-status and error line.
+`runText(input)`. Ada, Assembly, C, C++, Fortran, Go, Delphi/Object Pascal,
+Rust, and Swift helpers expose `load()` and `run()`, returning an `exitCode`.
+Tiny BASIC helpers expose `load()` and `run(input)`, returning output text plus
+runtime status and error line.
 
 ## Static Website
 
@@ -208,9 +214,9 @@ WAT conversion, and has no CDN runtime dependency. Upload the contents of
 
 ## Browser API
 
-The `adamini-wasm`, `brainfuck-wasm`, `cmini-wasm`, `cppmini-wasm`,
-`fortranmini-wasm`, `gomini-wasm`, `pasmini-wasm`, `rustmini-wasm`,
-`swiftmini-wasm`, and `tinybasic-wasm` crates expose:
+The `adamini-wasm`, `asmmini-wasm`, `brainfuck-wasm`, `cmini-wasm`,
+`cppmini-wasm`, `fortranmini-wasm`, `gomini-wasm`, `pasmini-wasm`,
+`rustmini-wasm`, `swiftmini-wasm`, and `tinybasic-wasm` crates expose:
 
 - `language_info()`
 - `compile(source)`
@@ -259,6 +265,30 @@ The JavaScript adapter returns `{ exitCode }` from `run()`.
 
 `mod` is reserved in the parser but intentionally not compiled yet; the current
 backend path still lowers through the C subset, which does not have `%` support.
+
+## Assembly
+
+Assembly v1 supports a deliberately small x86-64/Intel-shaped source subset:
+
+- optional `global main`, `global run`, `.globl main`, or `.globl run`
+- exactly one `main:` or `run:` entry label
+- `mov eax, imm`
+- `add eax, imm`
+- `sub eax, imm`
+- `imul eax, imm`
+- `ret`
+- signed 32-bit decimal immediates
+- `;` and `#` line comments
+
+Generated Assembly modules export:
+
+- `run() -> i32`
+
+The JavaScript adapter returns `{ exitCode }` from `run()`. This first slice
+models EAX as a WebAssembly i32 local; it does not parse full NASM or GAS
+syntax, object files, sections, relocations, stack frames, memory operands,
+flags, branches, calls, other registers, ABI behavior, or machine-code
+encoding.
 
 ## Fortran
 

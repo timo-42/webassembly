@@ -4,6 +4,7 @@ use std::path::Path;
 pub fn adapter_for_language(info: &LanguageInfo, wasm_file_name: &str) -> Option<String> {
     match normalized_language_id(&info.id).as_str() {
         "ada" => Some(exit_code_adapter(info, wasm_file_name, "AdaProgram")),
+        "assembly" => Some(exit_code_adapter(info, wasm_file_name, "AssemblyProgram")),
         "brainfuck" => Some(brainfuck_adapter(info, wasm_file_name)),
         "c" => Some(exit_code_adapter(info, wasm_file_name, "CProgram")),
         "cpp" => Some(exit_code_adapter(info, wasm_file_name, "CppProgram")),
@@ -28,7 +29,7 @@ pub fn adapter_test_for_language(
 ) -> Option<String> {
     let example = select_example(info, example_id);
     match normalized_language_id(&info.id).as_str() {
-        "ada" => Some(exit_code_adapter_test(adapter_file_name)),
+        "ada" | "assembly" => Some(exit_code_adapter_test(adapter_file_name)),
         "brainfuck" => Some(brainfuck_adapter_test(adapter_file_name, example)),
         "c" | "cpp" | "fortran" | "go" | "objectpascal" | "rust" | "swift" => {
             Some(exit_code_adapter_test(adapter_file_name))
@@ -298,6 +299,17 @@ mod tests {
     }
 
     #[test]
+    fn generates_assembly_adapter_and_test() {
+        let info = assembly_info();
+        assert!(adapter_for_language(&info, "program.wasm")
+            .expect("adapter")
+            .contains("AssemblyProgram"));
+        assert!(adapter_test_for_language(&info, "program.js", None)
+            .expect("test")
+            .contains("exitCode"));
+    }
+
+    #[test]
     fn generates_cpp_adapter_and_test() {
         let info = cpp_info();
         assert!(adapter_for_language(&info, "program.wasm")
@@ -397,6 +409,16 @@ mod tests {
         LanguageInfo {
             id: "ada".to_owned(),
             name: "Ada".to_owned(),
+            extensions: vec![],
+            capabilities: vec![],
+            docs: docs(),
+        }
+    }
+
+    fn assembly_info() -> LanguageInfo {
+        LanguageInfo {
+            id: "assembly".to_owned(),
+            name: "Assembly".to_owned(),
             extensions: vec![],
             capabilities: vec![],
             docs: docs(),

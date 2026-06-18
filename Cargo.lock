@@ -32,6 +32,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "asmmini"
+version = "0.1.0"
+dependencies = [
+ "language-core",
+ "serde_json",
+ "wasm-encoder",
+ "wasmparser",
+]
+
+[[package]]
+name = "asmmini-wasm"
+version = "0.1.0"
+dependencies = [
+ "adapter-core",
+ "asmmini",
+ "language-core",
+ "serde",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -527,6 +549,7 @@ version = "0.1.0"
 dependencies = [
  "adamini",
  "adapter-core",
+ "asmmini",
  "brainfuck",
  "cmini",
  "cppmini",
