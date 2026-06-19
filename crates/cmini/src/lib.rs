@@ -5,14 +5,16 @@ use language_core::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use wasm_encoder::{
-    CodeSection, ExportKind, ExportSection, Function, FunctionSection, Instruction, Module,
-    TypeSection, ValType,
+    BlockType, CodeSection, ExportKind, ExportSection, Function, FunctionSection, Instruction,
+    Module, TypeSection, ValType,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TokenKind {
     Int,
     Return,
+    If,
+    Else,
     Ident(String),
     Number(i64),
     LParen,
@@ -42,8 +44,19 @@ struct Program {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stmt {
-    Decl { name: String, init: Expr },
-    Assign { name: String, value: Expr },
+    Decl {
+        name: String,
+        init: Expr,
+    },
+    Assign {
+        name: String,
+        value: Expr,
+    },
+    If {
+        condition: Expr,
+        then_branch: Vec<Stmt>,
+        else_branch: Vec<Stmt>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,7 +113,7 @@ pub fn examples() -> Vec<LanguageExample> {
             title: "Locals and assignment".to_owned(),
             description: "Uses local int declarations, assignment, comments, and identifier expressions."
                 .to_owned(),
-            source: "int main(void) {\n  // locals are i32 values in v2.\n  int x = 40;\n  int y = 2;\n  x = x + y;\n  return x;\n}\n"
+            source: "int main(void) {\n  // locals are i32 values in v3.\n  int x = 40;\n  int y = 2;\n  if (y) {\n    x = x + y;\n  }\n  return x;\n}\n"
                 .to_owned(),
             stdin: String::new(),
             expected_stdout: "42".to_owned(),
@@ -111,16 +124,20 @@ pub fn examples() -> Vec<LanguageExample> {
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
         summary: "A compact C-to-WebAssembly compiler for one-file integer programs.".to_owned(),
-        description: "Compiles a deliberately small C subset directly into a WebAssembly binary. The current slice supports an int main function with local int declarations, simple assignments, a final return statement, comments, and signed 32-bit integer arithmetic."
+        description: "Compiles a deliberately small C subset directly into a WebAssembly binary. The current slice supports an int main function with local int declarations, simple assignments, if/else statements, a final return statement, comments, and signed 32-bit integer arithmetic."
             .to_owned(),
         features: vec![
             LanguageFeature {
                 title: "C entry point".to_owned(),
-                description: "Accepts int main() or int main(void) with a straight-line function body.".to_owned(),
+                description: "Accepts int main() or int main(void) with a compact statement body.".to_owned(),
             },
             LanguageFeature {
                 title: "Local integers".to_owned(),
                 description: "Supports int local declarations with initializers, assignments to existing locals, and identifier references in expressions.".to_owned(),
+            },
+            LanguageFeature {
+                title: "If statements".to_owned(),
+                description: "Supports if (expr) { ... } with an optional else { ... } branch for assignment and nested-if statements.".to_owned(),
             },
             LanguageFeature {
                 title: "Integer expressions".to_owned(),
@@ -139,10 +156,10 @@ fn language_docs() -> LanguageDocs {
             LanguageLimitation {
                 category: LimitationCategory::Syntax,
                 status: LimitationStatus::Partial,
-                title: "Straight-line main only".to_owned(),
-                description: "Only int main with declarations, assignments, and one final return expression is accepted.".to_owned(),
+                title: "One main function".to_owned(),
+                description: "Only int main with declarations, assignments, if/else statements, and one final return expression is accepted.".to_owned(),
                 full_language_behavior: "C supports declarations, control flow, multiple functions, types, initializers, and translation units.".to_owned(),
-                workaround: "Keep examples to straight-line integer code until later C passes add control flow and functions.".to_owned(),
+                workaround: "Keep examples to one integer main function until later C passes add loops, comparisons, block-scoped declarations, and functions.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
@@ -311,6 +328,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                 let kind = match &source[offset..end] {
                     "int" => TokenKind::Int,
                     "return" => TokenKind::Return,
+                    "if" => TokenKind::If,
+                    "else" => TokenKind::Else,
                     value => TokenKind::Ident(value.to_owned()),
                 };
                 (kind, end)
@@ -364,7 +383,7 @@ impl Parser {
                     self.current_span(),
                 )]);
             }
-            let stmt = self.parse_statement()?;
+            let stmt = self.parse_statement(true)?;
             if let Stmt::Decl { name, .. } = &stmt {
                 locals.push(name.clone());
             }
@@ -383,8 +402,14 @@ impl Parser {
         })
     }
 
-    fn parse_statement(&mut self) -> Result<Stmt, Vec<Diagnostic>> {
+    fn parse_statement(&mut self, allow_declaration: bool) -> Result<Stmt, Vec<Diagnostic>> {
         if self.matches(&TokenKind::Int) {
+            if !allow_declaration {
+                return Err(vec![Diagnostic::error(
+                    "declarations inside if blocks are not supported yet",
+                    self.previous_span(),
+                )]);
+            }
             let (name, span) = self.expect_any_ident("expected local variable name")?;
             if name == "void" {
                 return Err(vec![Diagnostic::error(
@@ -404,6 +429,10 @@ impl Parser {
             return Ok(Stmt::Decl { name, init });
         }
 
+        if self.matches(&TokenKind::If) {
+            return self.parse_if_statement();
+        }
+
         let (name, span) = self.expect_any_ident("expected statement")?;
         if !self.declared.contains(&name) {
             return Err(vec![Diagnostic::error(
@@ -415,6 +444,45 @@ impl Parser {
         let value = self.parse_expr()?;
         self.expect(TokenKind::Semicolon, "expected ';' after assignment")?;
         Ok(Stmt::Assign { name, value })
+    }
+
+    fn parse_if_statement(&mut self) -> Result<Stmt, Vec<Diagnostic>> {
+        self.expect(TokenKind::LParen, "expected '(' after if")?;
+        let condition = self.parse_expr()?;
+        self.expect(TokenKind::RParen, "expected ')' after if condition")?;
+        let then_branch = self.parse_statement_block()?;
+        let else_branch = if self.matches(&TokenKind::Else) {
+            self.parse_statement_block()?
+        } else {
+            Vec::new()
+        };
+        Ok(Stmt::If {
+            condition,
+            then_branch,
+            else_branch,
+        })
+    }
+
+    fn parse_statement_block(&mut self) -> Result<Vec<Stmt>, Vec<Diagnostic>> {
+        self.expect(TokenKind::LBrace, "expected '{' before if body")?;
+        let mut statements = Vec::new();
+        while !self.peek_is(&TokenKind::RBrace) {
+            if self.peek_is(&TokenKind::Return) {
+                return Err(vec![Diagnostic::error(
+                    "return inside if blocks is not supported yet",
+                    self.current_span(),
+                )]);
+            }
+            if self.peek().is_none() {
+                return Err(vec![Diagnostic::error(
+                    "expected '}' after if body",
+                    self.previous_span(),
+                )]);
+            }
+            statements.push(self.parse_statement(false)?);
+        }
+        self.expect(TokenKind::RBrace, "expected '}' after if body")?;
+        Ok(statements)
     }
 
     fn parse_expr(&mut self) -> Result<Expr, Vec<Diagnostic>> {
@@ -665,6 +733,24 @@ fn emit_stmt(function: &mut Function, statement: &Stmt, local_indices: &BTreeMap
             emit_expr(function, value, local_indices);
             function.instruction(&Instruction::LocalSet(local_indices[name.as_str()]));
         }
+        Stmt::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
+            emit_expr(function, condition, local_indices);
+            function.instruction(&Instruction::If(BlockType::Empty));
+            for nested in then_branch {
+                emit_stmt(function, nested, local_indices);
+            }
+            if !else_branch.is_empty() {
+                function.instruction(&Instruction::Else);
+                for nested in else_branch {
+                    emit_stmt(function, nested, local_indices);
+                }
+            }
+            function.instruction(&Instruction::End);
+        }
     }
 }
 
@@ -702,9 +788,34 @@ fn count_program_nodes(program: &Program) -> usize {
         .map(|statement| match statement {
             Stmt::Decl { init, .. } => 1 + count_expr_nodes(init),
             Stmt::Assign { value, .. } => 1 + count_expr_nodes(value),
+            Stmt::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                1 + count_expr_nodes(condition)
+                    + then_branch.iter().map(count_stmt_nodes).sum::<usize>()
+                    + else_branch.iter().map(count_stmt_nodes).sum::<usize>()
+            }
         })
         .sum::<usize>()
         + count_expr_nodes(&program.return_expr)
+}
+
+fn count_stmt_nodes(statement: &Stmt) -> usize {
+    match statement {
+        Stmt::Decl { init, .. } => 1 + count_expr_nodes(init),
+        Stmt::Assign { value, .. } => 1 + count_expr_nodes(value),
+        Stmt::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
+            1 + count_expr_nodes(condition)
+                + then_branch.iter().map(count_stmt_nodes).sum::<usize>()
+                + else_branch.iter().map(count_stmt_nodes).sum::<usize>()
+        }
+    }
 }
 
 fn count_expr_nodes(expr: &Expr) -> usize {
@@ -718,20 +829,45 @@ fn count_expr_nodes(expr: &Expr) -> usize {
 fn format_program(program: &Program) -> String {
     let mut output = String::from("int main(void) {\n");
     for statement in &program.statements {
-        match statement {
-            Stmt::Decl { name, init } => {
-                output.push_str(&format!("  int {name} = {};\n", format_expr(init, 0)));
-            }
-            Stmt::Assign { name, value } => {
-                output.push_str(&format!("  {name} = {};\n", format_expr(value, 0)));
-            }
-        }
+        format_stmt(&mut output, statement, 1);
     }
     output.push_str(&format!(
         "  return {};\n}}\n",
         format_expr(&program.return_expr, 0)
     ));
     output
+}
+
+fn format_stmt(output: &mut String, statement: &Stmt, indent_level: usize) {
+    let indent = "  ".repeat(indent_level);
+    match statement {
+        Stmt::Decl { name, init } => {
+            output.push_str(&format!("{indent}int {name} = {};\n", format_expr(init, 0)));
+        }
+        Stmt::Assign { name, value } => {
+            output.push_str(&format!("{indent}{name} = {};\n", format_expr(value, 0)));
+        }
+        Stmt::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
+            output.push_str(&format!("{indent}if ({}) {{\n", format_expr(condition, 0)));
+            for nested in then_branch {
+                format_stmt(output, nested, indent_level + 1);
+            }
+            output.push_str(&format!("{indent}}}"));
+            if else_branch.is_empty() {
+                output.push('\n');
+            } else {
+                output.push_str(" else {\n");
+                for nested in else_branch {
+                    format_stmt(output, nested, indent_level + 1);
+                }
+                output.push_str(&format!("{indent}}}\n"));
+            }
+        }
+    }
 }
 
 fn format_expr(expr: &Expr, parent_precedence: u8) -> String {
@@ -801,6 +937,26 @@ mod tests {
     }
 
     #[test]
+    fn accepts_if_else_and_identifier_conditions() {
+        let output = compile(
+            "int main(void) {\n  int x = 1;\n  int flag = 0;\n  if (flag) {\n    x = 10;\n  } else {\n    x = 42;\n  }\n  return x;\n}\n",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.instructions >= 10);
+    }
+
+    #[test]
+    fn accepts_if_without_else_and_nested_if() {
+        compile(
+            "int main(void) {\n  int x = 1;\n  if (x) {\n    if (x - 1) {\n      x = 99;\n    }\n    x = x + 41;\n  }\n  return x;\n}\n",
+        )
+        .expect("compile");
+    }
+
+    #[test]
     fn accepts_int32_min_literal() {
         compile("int main(void) { return -2147483648; }").expect("compile");
         compile("int main(void) { return -((2147483648)); }").expect("compile");
@@ -817,6 +973,37 @@ mod tests {
     #[test]
     fn rejects_unsupported_statements() {
         let diagnostics = lint("int main(void) { while (1) { return 1; } }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+    }
+
+    #[test]
+    fn rejects_declarations_inside_if_blocks() {
+        let diagnostics = lint("int main(void) { int x = 1; if (x) { int y = 2; } return x; }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("declarations inside if"));
+    }
+
+    #[test]
+    fn rejects_return_inside_if_blocks() {
+        let diagnostics = lint("int main(void) { int x = 1; if (x) { return 2; } return x; }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("return inside if"));
+    }
+
+    #[test]
+    fn rejects_unbraced_if_body() {
+        let diagnostics = lint("int main(void) { int x = 1; if (x) x = 2; return x; }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("'{'"));
+    }
+
+    #[test]
+    fn rejects_stray_else() {
+        let diagnostics = lint("int main(void) { int x = 1; else { x = 2; } return x; }");
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].severity, Severity::Error);
     }
@@ -856,8 +1043,8 @@ mod tests {
     #[test]
     fn formats_supported_programs() {
         assert_eq!(
-            format("int main(){int x=40;int y=2;x=x+y;return x;}"),
-            "int main(void) {\n  int x = 40;\n  int y = 2;\n  x = x + y;\n  return x;\n}\n"
+            format("int main(){int x=40;int y=2;if(y){x=x+y;}else{x=x-1;}return x;}"),
+            "int main(void) {\n  int x = 40;\n  int y = 2;\n  if (y) {\n    x = x + y;\n  } else {\n    x = x - 1;\n  }\n  return x;\n}\n"
         );
     }
 

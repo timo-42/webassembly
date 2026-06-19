@@ -327,11 +327,12 @@ Fortran runtime, or fixed-form source.
 
 ## C
 
-C v2 supports a deliberately small hosted-C-shaped subset:
+C v3 supports a deliberately small hosted-C-shaped subset:
 
 - `int main()` and `int main(void)`
 - local `int name = expr;` declarations
 - `name = expr;` assignments to existing locals
+- braced `if (expr) { ... }` statements with optional `else { ... }`
 - a final `return expr;` statement
 - local variable references in expressions
 - signed 32-bit decimal integer literals
@@ -342,10 +343,11 @@ Generated C modules export:
 
 - `run() -> i32`
 
-The JavaScript adapter returns `{ exitCode }` from `run()`. This slice is still
-straight-line only; it does not support uninitialized declarations, non-`int`
-types, statements after `return`, control flow, functions beyond `main`,
-pointers, arrays, structs, the preprocessor, headers, libc, or linking.
+The JavaScript adapter returns `{ exitCode }` from `run()`. This slice does not
+support uninitialized declarations, declarations inside `if` blocks, unbraced
+`if`, early returns, loops, non-`int` types, statements after `return`,
+functions beyond `main`, pointers, arrays, structs, the preprocessor, headers,
+libc, or linking.
 
 ## C++
 
@@ -354,6 +356,7 @@ C++ v2 supports a deliberately small C++ subset:
 - `int main()` and `int main(void)`
 - local `int name = expr;` declarations
 - `name = expr;` assignments to existing locals
+- braced `if (expr) { ... }` statements with optional `else { ... }`
 - a final `return expr;` statement
 - local variable references in expressions
 - signed 32-bit decimal integer literals
@@ -367,7 +370,8 @@ Generated C++ modules export:
 The JavaScript adapter returns `{ exitCode }` from `run()`. This slice is still
 intentionally C-compatible; it does not support namespaces, classes, templates,
 overloads, references, exceptions, declarations without initializers, control
-flow, includes, macros, `iostream`, or the standard library.
+flow beyond braced `if`/`else`, includes, macros, `iostream`, or the standard
+library.
 
 ## Delphi/Object Pascal
 

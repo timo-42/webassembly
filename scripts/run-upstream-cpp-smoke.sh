@@ -143,6 +143,8 @@ LOCAL_CASES=(
   $'3\tint first_variable = 1;\n  int second_variable = 2;\n  return first_variable + second_variable;'
   $'2\tint var0 = 0;\n  var0 = 2;\n  return var0;'
   $'5\t// keyword prefixes are valid identifiers.\n  int return_val = 3;\n  int void2 = 2;\n  return return_val + void2;'
+  $'42\tint x = 40;\n  int y = 2;\n  if (y) {\n    x = x + y;\n  }\n  return x;'
+  $'5\tint x = 5;\n  if (0) {\n    x = 3;\n  } else {\n    x = 5;\n  }\n  return x;'
 )
 
 index=0
@@ -169,4 +171,4 @@ SRC
   index=$((index + 1))
 done
 
-echo "verified MIT-licensed TheAlgorithms C++ markers from ${ALGORITHMS_CPP_COMMIT} and nlsandler C local-variable markers as C++ from ${NLSANDLER_COMMIT}; ran ${#LOCAL_CASES[@]} local declaration/comment smoke cases"
+echo "verified MIT-licensed TheAlgorithms C++ markers from ${ALGORITHMS_CPP_COMMIT} and nlsandler C local-variable markers as C++ from ${NLSANDLER_COMMIT}; ran ${#LOCAL_CASES[@]} local declaration/comment/if smoke cases"
