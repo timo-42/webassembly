@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use language_core::{
     CompileOutput, Diagnostic, LanguageDocs, LanguageExample, LanguageFeature, LanguageInfo,
     LanguageLimitation, LanguageRuntimeContract, LimitationCategory, LimitationStatus,
@@ -20,6 +22,7 @@ enum TokenKind {
     Star,
     Slash,
     Semicolon,
+    Equals,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,21 +56,21 @@ pub fn examples() -> Vec<LanguageExample> {
         LanguageExample {
             id: "autoreleasepool-arithmetic".to_owned(),
             title: "Autorelease Pool Arithmetic".to_owned(),
-            description: "Uses an Objective-C @autoreleasepool block and integer operator precedence."
+            description: "Uses an Objective-C @autoreleasepool block, local int values, assignment, and integer operator precedence."
                 .to_owned(),
-            source: "int run(void) {\n    @autoreleasepool {\n        // Objective-C comments are supported.\n        return 5 + 6 * 7;\n    }\n}\n"
+            source: "int run(void) {\n    @autoreleasepool {\n        // Objective-C v2 supports straight-line int locals.\n        int value = 5 + 6 * 7;\n        value = value - 5;\n        return value;\n    }\n}\n"
                 .to_owned(),
             stdin: String::new(),
-            expected_stdout: "47".to_owned(),
+            expected_stdout: "42".to_owned(),
         },
     ]
 }
 
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
-        summary: "A first-pass Objective-C-to-WebAssembly compiler for one integer entry point."
+        summary: "A compact Objective-C-to-WebAssembly compiler for one integer entry point."
             .to_owned(),
-        description: "Parses a deliberately small Foundation-free Objective-C subset and lowers it through the shared C-subset backend to produce a WebAssembly binary. The first slice accepts one int main(void) or int run(void) body with a single return expression, optionally wrapped in @autoreleasepool."
+        description: "Parses a deliberately small Foundation-free Objective-C subset and lowers it through the shared C-subset backend to produce a WebAssembly binary. The current slice accepts one int main(void) or int run(void) body with straight-line int locals, assignment, identifier expressions, and one final return expression, optionally wrapped in @autoreleasepool."
             .to_owned(),
         features: vec![
             LanguageFeature {
@@ -76,11 +79,15 @@ fn language_docs() -> LanguageDocs {
             },
             LanguageFeature {
                 title: "Objective-C autorelease block".to_owned(),
-                description: "Allows the return statement to be wrapped in one @autoreleasepool block.".to_owned(),
+                description: "Allows the statement list to be wrapped in one @autoreleasepool block.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Straight-line locals".to_owned(),
+                description: "Supports initialized int locals, assignment statements, and local identifier expressions before the final return.".to_owned(),
             },
             LanguageFeature {
                 title: "Integer expressions".to_owned(),
-                description: "Supports decimal i32 literals, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
+                description: "Supports decimal i32 literals, local identifiers, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
             },
             LanguageFeature {
                 title: "C-family comments".to_owned(),
@@ -91,16 +98,16 @@ fn language_docs() -> LanguageDocs {
             LanguageLimitation {
                 category: LimitationCategory::Syntax,
                 status: LimitationStatus::Partial,
-                title: "One return statement".to_owned(),
-                description: "Only one main or run function with one return expression is accepted.".to_owned(),
+                title: "One function with straight-line statements".to_owned(),
+                description: "Only one main or run function with initialized int locals, assignment statements, and one final return expression is accepted.".to_owned(),
                 full_language_behavior: "Objective-C supports C declarations and statements plus interfaces, implementations, message sends, properties, categories, protocols, blocks, exceptions, and multiple translation units.".to_owned(),
-                workaround: "Keep examples to one return-value function until later Objective-C passes add declarations and message syntax.".to_owned(),
+                workaround: "Keep examples to one return-value function with simple scalar int locals until later Objective-C passes add message syntax and broader C statements.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
                 status: LimitationStatus::Partial,
                 title: "Only signed 32-bit int arithmetic".to_owned(),
-                description: "All expression values are compiled as WebAssembly i32 operations.".to_owned(),
+                description: "All local and expression values are compiled as WebAssembly i32 operations.".to_owned(),
                 full_language_behavior: "Objective-C inherits C integer semantics and adds object pointer types, dynamic dispatch, protocols, and runtime metadata.".to_owned(),
                 workaround: "Use small integer examples that fit signed 32-bit arithmetic.".to_owned(),
             },
@@ -129,7 +136,28 @@ fn language_docs() -> LanguageDocs {
 
 pub fn compile(source: &str) -> Result<CompileOutput, Vec<Diagnostic>> {
     let parsed = parse(source)?;
-    let c_source = format!("int main(void) {{ return {}; }}", parsed.c_expr);
+    let mut c_source = "int main(void) {".to_owned();
+    for statement in &parsed.body {
+        match statement {
+            BodyStmt::Decl(declaration) => {
+                c_source.push_str(" int ");
+                c_source.push_str(&declaration.c_name);
+                c_source.push_str(" = ");
+                c_source.push_str(&declaration.c_expr);
+                c_source.push(';');
+            }
+            BodyStmt::Assign(assignment) => {
+                c_source.push(' ');
+                c_source.push_str(&assignment.c_name);
+                c_source.push_str(" = ");
+                c_source.push_str(&assignment.c_expr);
+                c_source.push(';');
+            }
+        }
+    }
+    c_source.push_str(" return ");
+    c_source.push_str(&parsed.result.c_expr);
+    c_source.push_str("; }");
     cmini::compile(&c_source)
 }
 
@@ -142,14 +170,43 @@ pub fn lint(source: &str) -> Vec<Diagnostic> {
 
 pub fn format(source: &str) -> String {
     match parse(source) {
-        Ok(parsed) if parsed.uses_autoreleasepool => format!(
-            "int {}(void) {{\n    @autoreleasepool {{\n        return {};\n    }}\n}}\n",
-            parsed.function_name, parsed.objc_expr
-        ),
-        Ok(parsed) => format!(
-            "int {}(void) {{\n    return {};\n}}\n",
-            parsed.function_name, parsed.objc_expr
-        ),
+        Ok(parsed) => {
+            let mut output = format!("int {}(void) {{\n", parsed.function_name);
+            let indent = if parsed.uses_autoreleasepool {
+                output.push_str("    @autoreleasepool {\n");
+                "        "
+            } else {
+                "    "
+            };
+            for statement in &parsed.body {
+                match statement {
+                    BodyStmt::Decl(declaration) => {
+                        output.push_str(indent);
+                        output.push_str("int ");
+                        output.push_str(&declaration.objc_name);
+                        output.push_str(" = ");
+                        output.push_str(&declaration.objc_expr);
+                        output.push_str(";\n");
+                    }
+                    BodyStmt::Assign(assignment) => {
+                        output.push_str(indent);
+                        output.push_str(&assignment.objc_name);
+                        output.push_str(" = ");
+                        output.push_str(&assignment.objc_expr);
+                        output.push_str(";\n");
+                    }
+                }
+            }
+            output.push_str(indent);
+            output.push_str("return ");
+            output.push_str(&parsed.result.objc_expr);
+            output.push_str(";\n");
+            if parsed.uses_autoreleasepool {
+                output.push_str("    }\n");
+            }
+            output.push_str("}\n");
+            output
+        }
         Err(_) => source.trim().to_owned() + "\n",
     }
 }
@@ -157,14 +214,51 @@ pub fn format(source: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ParsedFunction {
     function_name: String,
+    body: Vec<BodyStmt>,
+    result: ReturnStmt,
+    uses_autoreleasepool: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum BodyStmt {
+    Decl(DeclStmt),
+    Assign(AssignStmt),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DeclStmt {
+    objc_name: String,
+    c_name: String,
     objc_expr: String,
     c_expr: String,
-    uses_autoreleasepool: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AssignStmt {
+    objc_name: String,
+    c_name: String,
+    objc_expr: String,
+    c_expr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReturnStmt {
+    objc_expr: String,
+    c_expr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LocalInfo {
+    c_name: String,
 }
 
 fn parse(source: &str) -> Result<ParsedFunction, Vec<Diagnostic>> {
     let tokens = tokenize(source)?;
-    let mut parser = Parser { tokens, index: 0 };
+    let mut parser = Parser {
+        tokens,
+        index: 0,
+        locals: BTreeMap::new(),
+    };
     let parsed = parser.parse_file()?;
     if let Some(token) = parser.peek() {
         return Err(vec![Diagnostic::error(
@@ -223,6 +317,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             '{' => (TokenKind::LBrace, offset + ch.len_utf8()),
             '}' => (TokenKind::RBrace, offset + ch.len_utf8()),
             ';' => (TokenKind::Semicolon, offset + ch.len_utf8()),
+            '=' => (TokenKind::Equals, offset + ch.len_utf8()),
             '+' => (TokenKind::Plus, offset + ch.len_utf8()),
             '-' => (TokenKind::Minus, offset + ch.len_utf8()),
             '*' => (TokenKind::Star, offset + ch.len_utf8()),
@@ -325,6 +420,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
 struct Parser {
     tokens: Vec<Token>,
     index: usize,
+    locals: BTreeMap<String, LocalInfo>,
 }
 
 impl Parser {
@@ -349,6 +445,23 @@ impl Parser {
             self.expect_simple(&TokenKind::LBrace, "expected { after @autoreleasepool")?;
         }
 
+        let mut body = Vec::new();
+        while !self.peek_kind_is(&TokenKind::Return) {
+            if self.peek_kind_is(&TokenKind::RBrace) {
+                return Err(vec![Diagnostic::error(
+                    "expected return statement",
+                    self.peek().map(|token| token.span.clone()),
+                )]);
+            }
+            if self.peek_kind_is(&TokenKind::Int) {
+                body.push(BodyStmt::Decl(self.parse_declaration()?));
+            } else if self.peek_assignment_start() {
+                body.push(BodyStmt::Assign(self.parse_assignment()?));
+            } else {
+                break;
+            }
+        }
+
         self.expect_simple(&TokenKind::Return, "expected return statement")?;
         let expr = self.parse_expression()?;
         self.expect_simple(&TokenKind::Semicolon, "expected ; after return expression")?;
@@ -360,9 +473,56 @@ impl Parser {
 
         Ok(ParsedFunction {
             function_name: name,
+            body,
+            result: ReturnStmt {
+                objc_expr: expr.objc,
+                c_expr: expr.c,
+            },
+            uses_autoreleasepool,
+        })
+    }
+
+    fn parse_declaration(&mut self) -> Result<DeclStmt, Vec<Diagnostic>> {
+        self.expect_simple(&TokenKind::Int, "expected int declaration")?;
+        let (objc_name, name_span) = self.expect_local_identifier("expected local name")?;
+        if self.locals.contains_key(&objc_name) {
+            return Err(vec![Diagnostic::error(
+                format!("duplicate Objective-C local '{objc_name}'"),
+                Some(name_span),
+            )]);
+        }
+        self.expect_simple(&TokenKind::Equals, "expected = in local declaration")?;
+        let expr = self.parse_expression()?;
+        self.expect_simple(&TokenKind::Semicolon, "expected ; after local declaration")?;
+
+        let c_name = format!("o{}", self.locals.len());
+        let declaration = DeclStmt {
+            objc_name: objc_name.clone(),
+            c_name: c_name.clone(),
             objc_expr: expr.objc,
             c_expr: expr.c,
-            uses_autoreleasepool,
+        };
+        self.locals.insert(objc_name, LocalInfo { c_name });
+        Ok(declaration)
+    }
+
+    fn parse_assignment(&mut self) -> Result<AssignStmt, Vec<Diagnostic>> {
+        let (objc_name, name_span) = self.expect_local_identifier("expected assignment target")?;
+        let Some(local) = self.locals.get(&objc_name).cloned() else {
+            return Err(vec![Diagnostic::error(
+                format!("assignment to undeclared Objective-C local '{objc_name}'"),
+                Some(name_span),
+            )]);
+        };
+        self.expect_simple(&TokenKind::Equals, "expected = in assignment")?;
+        let expr = self.parse_expression()?;
+        self.expect_simple(&TokenKind::Semicolon, "expected ; after assignment")?;
+
+        Ok(AssignStmt {
+            objc_name,
+            c_name: local.c_name,
+            objc_expr: expr.objc,
+            c_expr: expr.c,
         })
     }
 
@@ -483,10 +643,39 @@ impl Parser {
                     c: token.text,
                 })
             }
+            TokenKind::Ident(value) => {
+                let Some(local) = self.locals.get(&value) else {
+                    return Err(vec![Diagnostic::error(
+                        format!("use of undeclared Objective-C local '{value}'"),
+                        Some(token.span),
+                    )]);
+                };
+                Ok(ParsedExpr {
+                    objc: value,
+                    c: local.c_name.clone(),
+                })
+            }
             _ => Err(vec![Diagnostic::error(
-                "expected integer literal or parenthesized expression",
+                "expected integer literal, local identifier, or parenthesized expression",
                 Some(token.span),
             )]),
+        }
+    }
+
+    fn expect_local_identifier(
+        &mut self,
+        message: &str,
+    ) -> Result<(String, Span), Vec<Diagnostic>> {
+        let Some(token) = self.advance() else {
+            return Err(vec![Diagnostic::error(message, None)]);
+        };
+        match token.kind {
+            TokenKind::Ident(value) if is_supported_local_name(&value) => Ok((value, token.span)),
+            TokenKind::Ident(value) => Err(vec![Diagnostic::error(
+                format!("unsupported Objective-C local name '{value}'"),
+                Some(token.span),
+            )]),
+            _ => Err(vec![Diagnostic::error(message, Some(token.span))]),
         }
     }
 
@@ -527,6 +716,21 @@ impl Parser {
         }
     }
 
+    fn peek_assignment_start(&self) -> bool {
+        matches!(
+            self.peek().map(|token| &token.kind),
+            Some(TokenKind::Ident(_))
+        ) && matches!(
+            self.tokens.get(self.index + 1).map(|token| &token.kind),
+            Some(TokenKind::Equals)
+        )
+    }
+
+    fn peek_kind_is(&self, expected: &TokenKind) -> bool {
+        self.peek()
+            .is_some_and(|token| simple_kind_eq(&token.kind, expected))
+    }
+
     fn peek_identifier(&self, expected: &str) -> bool {
         self.peek().is_some_and(|token| match &token.kind {
             TokenKind::Ident(value) => value == expected,
@@ -553,6 +757,50 @@ impl Parser {
     }
 }
 
+fn is_supported_local_name(value: &str) -> bool {
+    matches!(value.chars().next(), Some(ch) if ch.is_ascii_alphabetic() || ch == '_')
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        && !matches!(
+            value,
+            "auto"
+                | "break"
+                | "case"
+                | "char"
+                | "const"
+                | "continue"
+                | "default"
+                | "do"
+                | "double"
+                | "else"
+                | "enum"
+                | "extern"
+                | "float"
+                | "for"
+                | "goto"
+                | "if"
+                | "inline"
+                | "long"
+                | "register"
+                | "restrict"
+                | "short"
+                | "signed"
+                | "sizeof"
+                | "static"
+                | "struct"
+                | "switch"
+                | "typedef"
+                | "union"
+                | "unsigned"
+                | "void"
+                | "volatile"
+                | "while"
+                | "return"
+                | "int"
+        )
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ParsedExpr {
     objc: String,
@@ -574,6 +822,7 @@ fn simple_kind_eq(left: &TokenKind, right: &TokenKind) -> bool {
             | (TokenKind::Star, TokenKind::Star)
             | (TokenKind::Slash, TokenKind::Slash)
             | (TokenKind::Semicolon, TokenKind::Semicolon)
+            | (TokenKind::Equals, TokenKind::Equals)
     )
 }
 
@@ -592,6 +841,42 @@ mod tests {
         let output = compile("int run() {\n  @autoreleasepool {\n    return 5 + 6 * 7;\n  }\n}\n")
             .expect("compile");
         assert!(!output.wasm.is_empty());
+    }
+
+    #[test]
+    fn compiles_locals_assignments_and_identifier_expressions() {
+        let output = compile("int main(void) { int x = 40; int y = 2; x = x + y; return x; }\n")
+            .expect("compile");
+        assert!(!output.wasm.is_empty());
+    }
+
+    #[test]
+    fn compiles_autoreleasepool_with_locals() {
+        compile(
+            "int run(void) { @autoreleasepool { int value = 5 + 6 * 7; value = value - 5; return value; } }\n",
+        )
+        .expect("compile");
+    }
+
+    #[test]
+    fn accepts_interleaved_declarations_and_assignments() {
+        compile("int main(void) { int x = 1; x = 2; int y = x; return y; }\n").expect("compile");
+    }
+
+    #[test]
+    fn accepts_interleaving_inside_autoreleasepool() {
+        compile(
+            "int run(void) { @autoreleasepool { int x = 1; x = x + 1; int y = x; return y; } }\n",
+        )
+        .expect("compile");
+    }
+
+    #[test]
+    fn accepts_comments_around_local_statements() {
+        compile(
+            "int run(void) { /* before */ @autoreleasepool { // pool\n int x = 1; /* assign */ x = x + 1; // return\n return x; } }\n",
+        )
+        .expect("compile");
     }
 
     #[test]
@@ -617,10 +902,74 @@ mod tests {
     }
 
     #[test]
+    fn rejects_use_before_declaration() {
+        let diagnostics = lint("int run(void) { int x = y + 1; return x; }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0]
+            .message
+            .contains("undeclared Objective-C local"));
+    }
+
+    #[test]
+    fn rejects_duplicate_local_declaration() {
+        let diagnostics = lint("int run(void) { int x = 1; int x = 2; return x; }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0]
+            .message
+            .contains("duplicate Objective-C local"));
+    }
+
+    #[test]
+    fn rejects_assignment_to_undeclared_local() {
+        let diagnostics = lint("int run(void) { x = 1; return x; }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0]
+            .message
+            .contains("assignment to undeclared Objective-C local"));
+    }
+
+    #[test]
+    fn rejects_uninitialized_declaration() {
+        let diagnostics = lint("int run(void) { int x; return x; }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].message.contains("="));
+    }
+
+    #[test]
+    fn rejects_statements_before_autoreleasepool() {
+        let diagnostics = lint("int run(void) { int x = 1; @autoreleasepool { return x; } }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].message.contains("return"));
+    }
+
+    #[test]
+    fn rejects_statements_after_autoreleasepool() {
+        let diagnostics = lint("int run(void) { @autoreleasepool { return 1; } int x = 2; }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].message.contains("function body"));
+    }
+
+    #[test]
+    fn rejects_statement_after_return() {
+        let diagnostics = lint("int run(void) { int x = 1; return x; x = 2; }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].message.contains("after"));
+    }
+
+    #[test]
+    fn rejects_reserved_local_names() {
+        let diagnostics = lint("int run(void) { int while = 1; return while; }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0]
+            .message
+            .contains("unsupported Objective-C local name"));
+    }
+
+    #[test]
     fn formats_autoreleasepool_program() {
         assert_eq!(
-            format("int run(){@autoreleasepool{return +(5+6*7);}}"),
-            "int run(void) {\n    @autoreleasepool {\n        return +(5 + 6 * 7);\n    }\n}\n"
+            format("int run(){@autoreleasepool{int value=5+6*7;value=value-5;int other=value;return other;}}"),
+            "int run(void) {\n    @autoreleasepool {\n        int value = 5 + 6 * 7;\n        value = value - 5;\n        int other = value;\n        return other;\n    }\n}\n"
         );
     }
 

@@ -11,7 +11,7 @@ The current languages are Brainfuck, Tiny BASIC, a second-pass C subset, a
 second-pass C++ subset, a second-pass Delphi/Object Pascal subset, a second-pass
 Rust subset, a second-pass Go subset, a second-pass Swift subset, a second-pass
 Ada subset, a second-pass Fortran subset, a second-pass Assembly subset, and a
-first-pass Objective-C subset.
+second-pass Objective-C subset.
 
 Implemented Brainfuck capabilities:
 
@@ -473,13 +473,16 @@ the Swift standard library, or the Swift runtime.
 
 ## Objective-C
 
-Objective-C v1 supports a deliberately small Foundation-free function subset:
+Objective-C v2 supports a deliberately small Foundation-free function subset:
 
 - `int main()` and `int main(void)`
 - `int run()` and `int run(void)`
-- exactly one `return expr;` statement in the function body
-- an optional `@autoreleasepool { return expr; }` wrapper
+- initialized `int name = expr;` locals before the final return
+- `name = expr;` assignment statements before the final return
+- exactly one final `return expr;` statement in the function body
+- an optional `@autoreleasepool { ... }` wrapper around the statement list
 - signed 32-bit decimal integer literals
+- identifier expressions for declared locals
 - parentheses, unary `+` and `-`, and binary `+ - * /`
 - `//` line comments and `/* block comments */`
 
@@ -488,11 +491,11 @@ Generated Objective-C modules export:
 - `run() -> i32`
 
 Source functions named `main` or `run` both compile to the exported wasm
-`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This first
-slice does not support `#import`, headers, declarations beyond one function,
-variables, statements beyond `return`, `@interface`, `@implementation`,
-message sends, classes, protocols, properties, selectors, ARC, Foundation, or
-the Objective-C runtime.
+`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This
+subset does not support `#import`, headers, declarations beyond one function,
+uninitialized locals, non-`int` locals, statements after `return`,
+`@interface`, `@implementation`, message sends, classes, protocols, properties,
+selectors, ARC, Foundation, or the Objective-C runtime.
 
 ## Tiny BASIC
 

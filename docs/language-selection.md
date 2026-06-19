@@ -71,10 +71,11 @@ package managers, or external link steps.
   pass. The current subset accepts a tiny x86-64/Intel-shaped `main:` or
   `run:` block with EAX/EBX moves, immediate or register arithmetic, comments,
   and `ret`.
-- Objective-C: tenth popular compiled language slice. The initial subset
-  accepts one Foundation-free `int main(void)` or `int run(void)` with one
-  `return` expression, optional `@autoreleasepool`, C-family comments, and i32
-  arithmetic.
+- Objective-C: tenth popular compiled language slice, now in its second feature
+  pass. The current subset accepts one Foundation-free `int main(void)` or
+  `int run(void)` with initialized `int` locals, assignment statements before
+  one final `return expr;`, identifier expressions, optional
+  `@autoreleasepool`, C-family comments, and i32 arithmetic.
 
 ## Why C First
 
@@ -174,9 +175,9 @@ selectors, classes, and Foundation or platform frameworks. A first browser
 compiler slice can still fit this repository's one-source-file model by
 accepting a Foundation-free integer entry function, preserving a small
 Objective-C syntax marker with optional `@autoreleasepool`, and compiling to
-the existing `run() -> i32` wasm contract. Later passes should add declarations
-and C statement support before approaching `@interface`, message sends, classes,
-ARC, or runtime behavior.
+the existing `run() -> i32` wasm contract. The second pass adds initialized
+scalar `int` locals, simple assignments, and identifier expressions before
+approaching `@interface`, message sends, classes, ARC, or runtime behavior.
 
 ## Upstream Tests
 
@@ -268,9 +269,12 @@ rather than compiled directly.
 The Objective-C smoke script downloads `Kitware/CMake` at commit
 `258f92379f51f34449c40e870ab64eb68f60248d`, verifies its BSD-style license
 marker, downloads a tiny `.m` Objective-C mode fixture, checks `__OBJC__`,
-`int main()`, and `return 0;` markers, and compiles generated local
-Foundation-free `int main`/`int run` smoke programs that mirror the fixture
-shape while staying inside the first Objective-C subset.
+`int main()`, and `return 0;` markers, then downloads Apache-2.0 `erikdoe/ocmock`
+at commit `7f6e9e9b6c9ffa19a9040860da9f7a1f202b9f4d` and checks
+Objective-C local declaration, assignment, and `@autoreleasepool` markers. It
+compiles generated local Foundation-free `int main`/`int run` smoke programs
+with local variables and assignments that mirror those source shapes while
+staying inside the Objective-C subset.
 
 Future C passes can also evaluate `nlsandler/writing-a-c-compiler-tests`, which
 is MIT licensed and staged for incremental C compiler development. Broader

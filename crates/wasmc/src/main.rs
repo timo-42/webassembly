@@ -429,7 +429,7 @@ mod tests {
         let source = dir.join("answer.m");
         fs::write(
             &source,
-            "int run(void) {\n    @autoreleasepool {\n        // Objective-C comments are supported.\n        return 42;\n    }\n}\n",
+            "int run(void) {\n    @autoreleasepool {\n        // Objective-C comments are supported.\n        int value = 40;\n        value = value + 2;\n        return value;\n    }\n}\n",
         )
         .expect("write source");
 
