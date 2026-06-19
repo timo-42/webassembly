@@ -37,10 +37,11 @@ package managers, or external link steps.
   assignment, identifier expression, final return, and arithmetic shape as C,
   adds C++ line/block comments, and deliberately avoids namespaces, classes,
   templates, overloads, references, exceptions, and the standard library.
-- Delphi/Object Pascal: third popular compiled language slice. The initial
-  subset accepts an optional `program Name;`, a `begin ... end.` body, one
-  `Halt(expr)` or `Exit(expr)` statement, i32 arithmetic, Pascal `div`, and
-  Pascal comment forms.
+- Delphi/Object Pascal: third popular compiled language slice, now in its
+  second feature pass. The current subset accepts an optional `program Name;`,
+  optional `var` declarations for integer variables, straight-line `:=`
+  assignments, one final `Halt(expr)` or `Exit(expr)` statement, identifier
+  expressions, i32 arithmetic, Pascal `div`, and Pascal comment forms.
 - Rust: fourth popular compiled language slice. The initial subset accepts a
   single `fn main() -> i32` or `fn run() -> i32` item, a tail expression or
   `return expr;`, comments, and i32 arithmetic.
@@ -193,9 +194,9 @@ filtering before they are useful for this minimal subset.
 The Delphi/Object Pascal smoke script downloads `enif77/SharpPascal` at commit
 `6761d1aabe65dbfbca8aecf6e9cf3ae53e64effe`, verifies its MIT license, and
 downloads a tiny upstream Pascal resource program. SharpPascal's resource
-programs are broader than the first Object Pascal slice, so the script currently
-uses that upstream source as a license/source availability check and runs local
-first-slice `Halt(expr)` programs in a temporary directory for executable
+programs are broader than the current Object Pascal slice, so the script uses
+that upstream source as a license/source availability check and runs local
+`var`/assignment/`Halt(expr)` programs in a temporary directory for executable
 validation.
 
 The Rust smoke script downloads `rust-lang/rust` at commit
