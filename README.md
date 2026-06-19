@@ -9,7 +9,7 @@ browser without a backend service.
 
 The current languages are Brainfuck, Tiny BASIC, a second-pass C subset, a
 second-pass C++ subset, a second-pass Delphi/Object Pascal subset, a second-pass
-Rust subset, a second-pass Go subset, a first-pass Swift subset, a first-pass
+Rust subset, a second-pass Go subset, a second-pass Swift subset, a first-pass
 Ada subset, a first-pass Fortran subset, a first-pass Assembly subset, and a
 first-pass Objective-C subset.
 
@@ -441,10 +441,14 @@ runtime.
 
 ## Swift
 
-Swift v1 supports a deliberately small function subset:
+Swift v2 supports a deliberately small function subset:
 
 - `func main() -> Int32` and `func run() -> Int32`
-- a body containing either one tail expression or `return expr`
+- initialized `let name = expr` and `let name: Int32 = expr` bindings
+- initialized `var name = expr` and `var name: Int32 = expr` bindings
+- `name = expr` assignment to `var` locals
+- identifier references in expressions
+- one final tail expression or `return expr`
 - signed 32-bit decimal integer literals
 - parentheses, unary `+` and `-`, and binary `+ - * /`
 - `//` line comments and `/* block comments */`
@@ -454,11 +458,11 @@ Generated Swift modules export:
 - `run() -> i32`
 
 Source functions named `main` or `run` both compile to the exported wasm
-`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This first
-slice does not support imports, modules, SwiftPM, declarations beyond one
-function, variables, statements beyond `return`, optionals, closures, protocols,
-generics, classes, structs, enums, Foundation, the Swift standard library, or
-the Swift runtime.
+`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This slice
+does not support imports, modules, SwiftPM, declarations beyond one function,
+locals other than simple `Int32` `let`/`var` bindings, control flow, calls,
+optionals, closures, protocols, generics, classes, structs, enums, Foundation,
+the Swift standard library, or the Swift runtime.
 
 ## Objective-C
 
