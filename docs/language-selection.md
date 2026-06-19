@@ -57,9 +57,11 @@ package managers, or external link steps.
   `func run() -> Int32`, initialized `let` and `var` locals with optional
   `: Int32`, assignment to `var` locals, identifier expressions, a final tail
   expression or `return expr`, comments, and i32 arithmetic.
-- Ada: seventh popular compiled language slice. The initial subset accepts one
-  `function Main return Integer is begin return expr; end Main;` or `Run`
-  equivalent, Ada `--` comments, and i32 arithmetic.
+- Ada: seventh popular compiled language slice, now in its second feature pass.
+  The current subset accepts one `function Main return Integer is ... end Main;`
+  or `Run` equivalent, initialized `Integer` declarations before `begin`,
+  assignment statements before one final `return expr;`, identifier
+  expressions, Ada `--` comments, and i32 arithmetic.
 - Fortran: eighth popular compiled language slice. The initial subset accepts
   one free-form `program main` with one `stop expr`, optional `end` forms,
   Fortran `!` comments, and i32 arithmetic.
@@ -134,8 +136,9 @@ native-code systems language with long-lived use in safety-critical and
 embedded domains. A first browser compiler slice can avoid context clauses,
 packages, project files, elaboration rules, and runtime library dependencies by
 accepting one Integer-returning function body and compiling it to the existing
-`run() -> i32` wasm contract. Later passes should add declarations and simple
-statements before approaching broader Ada unit and type-system behavior.
+`run() -> i32` wasm contract. The second pass adds initialized local Integer
+declarations and simple assignments before approaching broader Ada unit and
+type-system behavior.
 
 ## Why Fortran Eighth
 
@@ -233,9 +236,10 @@ The Ada smoke script downloads the `intro-to-ada/Increment` example subtree from
 `44ae9e67d60d1eaaffda2b04a87888a781df8857`, verifies the MIT license marker in
 that subtree's Makefile, checks that the Makefile builds the same source
 subtree, downloads the `Show_Increment` main plus `Increment_By` spec/body
-source files, checks the compatible `return I + Incr;` source marker, and
-compiles generated local `function Main return Integer` smoke programs that
-mirror that first-slice return arithmetic. Broader Ada conformance sources such
+source files, checks compatible declaration, assignment, and `return I + Incr;`
+source markers, and compiles generated local `function Main return Integer`
+smoke programs that mirror compatible return arithmetic and local-variable
+cases. Broader Ada conformance sources such
 as ACATS are useful future research targets but are too harness-heavy for this
 minimal subset.
 

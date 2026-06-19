@@ -256,10 +256,14 @@ in the exported memory.
 
 ## Ada
 
-Ada v1 supports a deliberately small Ada subset:
+Ada v2 supports a deliberately small Ada subset:
 
 - `function Main return Integer is begin return expr; end Main;`
 - `function Run return Integer is begin return expr; end Run;`
+- initialized `Name : Integer := expr;` declarations before `begin`
+- `Name := expr;` assignments before the final return
+- identifier references in expressions
+- one final `return expr;` statement
 - signed 32-bit decimal integer literals
 - parentheses, unary `+` and `-`, and binary `+ - * /`
 - `--` line comments

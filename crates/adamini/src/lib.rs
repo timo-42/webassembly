@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use language_core::{
     CompileOutput, Diagnostic, LanguageDocs, LanguageExample, LanguageFeature, LanguageInfo,
     LanguageLimitation, LanguageRuntimeContract, LimitationCategory, LimitationStatus,
@@ -20,6 +22,8 @@ enum TokenKind {
     Minus,
     Star,
     Slash,
+    Colon,
+    Assign,
     Semicolon,
 }
 
@@ -52,22 +56,22 @@ pub fn examples() -> Vec<LanguageExample> {
             expected_stdout: "42".to_owned(),
         },
         LanguageExample {
-            id: "run-comments".to_owned(),
-            title: "Run with comments".to_owned(),
-            description: "Uses Ada comments, integer operators, and precedence.".to_owned(),
-            source: "function Run return Integer is\nbegin\n   -- unary minus and parentheses are accepted.\n   return -(5 + 6) * 7 / 11;\nend Run;\n"
+            id: "locals-and-assignment".to_owned(),
+            title: "Locals and assignment".to_owned(),
+            description: "Uses Ada comments, Integer declarations, assignment, and identifier expressions.".to_owned(),
+            source: "function Run return Integer is\n   Value : Integer := 40;\nbegin\n   -- Ada v2 supports straight-line Integer locals.\n   Value := Value + 2;\n   return Value;\nend Run;\n"
                 .to_owned(),
             stdin: String::new(),
-            expected_stdout: "-7".to_owned(),
+            expected_stdout: "42".to_owned(),
         },
     ]
 }
 
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
-        summary: "A first-pass Ada-to-WebAssembly compiler for one Integer-returning function."
+        summary: "A compact Ada-to-WebAssembly compiler for one Integer-returning function."
             .to_owned(),
-        description: "Parses a deliberately small Ada subset and lowers it through the shared C-subset backend to produce a WebAssembly binary. The first slice accepts one Main or Run function returning Integer, with one return expression."
+        description: "Parses a deliberately small Ada subset and lowers it through the shared C-subset backend to produce a WebAssembly binary. The current slice accepts one Main or Run function returning Integer, initialized Integer locals, assignments, and one final return expression."
             .to_owned(),
         features: vec![
             LanguageFeature {
@@ -76,7 +80,11 @@ fn language_docs() -> LanguageDocs {
             },
             LanguageFeature {
                 title: "Integer expressions".to_owned(),
-                description: "Supports decimal i32 literals, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
+                description: "Supports decimal i32 literals, local identifiers, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Straight-line locals".to_owned(),
+                description: "Supports initialized Integer declarations before begin and assignment statements before the final return.".to_owned(),
             },
             LanguageFeature {
                 title: "Ada line comments".to_owned(),
@@ -90,13 +98,13 @@ fn language_docs() -> LanguageDocs {
                 title: "One function body".to_owned(),
                 description: "Only one Main or Run function returning Integer is accepted.".to_owned(),
                 full_language_behavior: "Ada supports library units, packages, procedures, declarations, representation clauses, generics, tasks, protected objects, exceptions, contracts, and more.".to_owned(),
-                workaround: "Keep examples to one return-value function until later Ada passes add declarations and statements.".to_owned(),
+                workaround: "Keep examples to one function with straight-line Integer locals until later Ada passes add control flow and richer declarations.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
                 status: LimitationStatus::Partial,
                 title: "Only Integer-shaped i32 arithmetic".to_owned(),
-                description: "All expression values are compiled as WebAssembly i32 operations.".to_owned(),
+                description: "All local and expression values are compiled as WebAssembly i32 operations.".to_owned(),
                 full_language_behavior: "Ada has strong static typing, user-defined integer ranges, modular types, fixed and floating point types, overload resolution, and runtime checks.".to_owned(),
                 workaround: "Use small Integer examples that fit signed 32-bit arithmetic.".to_owned(),
             },
@@ -125,7 +133,24 @@ fn language_docs() -> LanguageDocs {
 
 pub fn compile(source: &str) -> Result<CompileOutput, Vec<Diagnostic>> {
     let parsed = parse(source)?;
-    let c_source = format!("int main(void) {{ return {}; }}", parsed.c_expr);
+    let mut c_source = "int main(void) {".to_owned();
+    for declaration in &parsed.declarations {
+        c_source.push_str(" int ");
+        c_source.push_str(&declaration.c_name);
+        c_source.push_str(" = ");
+        c_source.push_str(&declaration.c_expr);
+        c_source.push(';');
+    }
+    for assignment in &parsed.assignments {
+        c_source.push(' ');
+        c_source.push_str(&assignment.c_name);
+        c_source.push_str(" = ");
+        c_source.push_str(&assignment.c_expr);
+        c_source.push(';');
+    }
+    c_source.push_str(" return ");
+    c_source.push_str(&parsed.result.c_expr);
+    c_source.push_str("; }");
     cmini::compile(&c_source)
 }
 
@@ -138,10 +163,30 @@ pub fn lint(source: &str) -> Vec<Diagnostic> {
 
 pub fn format(source: &str) -> String {
     match parse(source) {
-        Ok(parsed) => format!(
-            "function {} return Integer is\nbegin\n   return {};\nend {};\n",
-            parsed.function_name, parsed.ada_expr, parsed.function_name
-        ),
+        Ok(parsed) => {
+            let mut output = format!("function {} return Integer is\n", parsed.function_name);
+            for declaration in &parsed.declarations {
+                output.push_str("   ");
+                output.push_str(&declaration.ada_name);
+                output.push_str(" : Integer := ");
+                output.push_str(&declaration.ada_expr);
+                output.push_str(";\n");
+            }
+            output.push_str("begin\n");
+            for assignment in &parsed.assignments {
+                output.push_str("   ");
+                output.push_str(&assignment.ada_name);
+                output.push_str(" := ");
+                output.push_str(&assignment.ada_expr);
+                output.push_str(";\n");
+            }
+            output.push_str("   return ");
+            output.push_str(&parsed.result.ada_expr);
+            output.push_str(";\nend ");
+            output.push_str(&parsed.function_name);
+            output.push_str(";\n");
+            output
+        }
         Err(_) => source.trim().to_owned() + "\n",
     }
 }
@@ -149,13 +194,46 @@ pub fn format(source: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ParsedFunction {
     function_name: String,
+    declarations: Vec<DeclStmt>,
+    assignments: Vec<AssignStmt>,
+    result: ReturnStmt,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DeclStmt {
+    ada_name: String,
+    canonical_name: String,
+    c_name: String,
     ada_expr: String,
     c_expr: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AssignStmt {
+    ada_name: String,
+    c_name: String,
+    ada_expr: String,
+    c_expr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReturnStmt {
+    ada_expr: String,
+    c_expr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LocalInfo {
+    c_name: String,
+}
+
 fn parse(source: &str) -> Result<ParsedFunction, Vec<Diagnostic>> {
     let tokens = tokenize(source)?;
-    let mut parser = Parser { tokens, index: 0 };
+    let mut parser = Parser {
+        tokens,
+        index: 0,
+        locals: BTreeMap::new(),
+    };
     let parsed = parser.parse_file()?;
     if let Some(token) = parser.peek() {
         return Err(vec![Diagnostic::error(
@@ -193,6 +271,21 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             '-' => TokenKind::Minus,
             '*' => TokenKind::Star,
             '/' => TokenKind::Slash,
+            ':' => {
+                if let Some((_, '=')) = chars.peek().copied() {
+                    chars.next();
+                    tokens.push(Token {
+                        kind: TokenKind::Assign,
+                        span: Span {
+                            start,
+                            end: start + 2,
+                        },
+                        text: ":=".to_owned(),
+                    });
+                    continue;
+                }
+                TokenKind::Colon
+            }
             ';' => TokenKind::Semicolon,
             '0'..='9' => {
                 let mut end = offset + ch.len_utf8();
@@ -274,6 +367,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
 struct Parser {
     tokens: Vec<Token>,
     index: usize,
+    locals: BTreeMap<String, LocalInfo>,
 }
 
 impl Parser {
@@ -283,7 +377,31 @@ impl Parser {
         self.expect(TokenKind::Return, "expected return type")?;
         self.expect_integer_type()?;
         self.expect(TokenKind::Is, "expected is before function body")?;
+
+        let mut declarations = Vec::new();
+        while !self.peek_kind_is(&TokenKind::Begin) {
+            if self.peek().is_none() {
+                return Err(vec![Diagnostic::error(
+                    "expected begin before function body",
+                    self.previous_span(),
+                )]);
+            }
+            declarations.push(self.parse_declaration()?);
+        }
+
         self.expect(TokenKind::Begin, "expected begin before return statement")?;
+
+        let mut assignments = Vec::new();
+        while !self.peek_kind_is(&TokenKind::Return) {
+            if self.peek().is_none() {
+                return Err(vec![Diagnostic::error(
+                    "expected return statement",
+                    self.previous_span(),
+                )]);
+            }
+            assignments.push(self.parse_assignment()?);
+        }
+
         self.expect(TokenKind::Return, "expected return statement")?;
         let expr_tokens = self.collect_expr_tokens()?;
         self.expect(TokenKind::Semicolon, "expected ';' after return expression")?;
@@ -300,8 +418,60 @@ impl Parser {
 
         Ok(ParsedFunction {
             function_name,
+            declarations,
+            assignments,
+            result: ReturnStmt {
+                ada_expr: format_ada_expr(&expr_tokens),
+                c_expr: translate_expr_to_c(&expr_tokens, &self.locals)?,
+            },
+        })
+    }
+
+    fn parse_declaration(&mut self) -> Result<DeclStmt, Vec<Diagnostic>> {
+        let (ada_name, name_span) = self.expect_local_ident("expected Ada local name")?;
+        let canonical_name = canonical_local_name(&ada_name);
+        if self.locals.contains_key(&canonical_name) {
+            return Err(vec![Diagnostic::error(
+                format!("duplicate Ada local '{ada_name}'"),
+                Some(name_span),
+            )]);
+        }
+        self.expect(TokenKind::Colon, "expected ':' in Ada declaration")?;
+        self.expect_integer_type()?;
+        self.expect(TokenKind::Assign, "expected ':=' in Ada declaration")?;
+        let expr_tokens = self.collect_expr_tokens()?;
+        self.expect(TokenKind::Semicolon, "expected ';' after declaration")?;
+
+        let c_name = format!("a{}", self.locals.len());
+        let declaration = DeclStmt {
+            ada_name: canonical_display_name(&ada_name),
+            canonical_name: canonical_name.clone(),
+            c_name: c_name.clone(),
             ada_expr: format_ada_expr(&expr_tokens),
-            c_expr: translate_expr_to_c(&expr_tokens)?,
+            c_expr: translate_expr_to_c(&expr_tokens, &self.locals)?,
+        };
+        self.locals.insert(canonical_name, LocalInfo { c_name });
+        Ok(declaration)
+    }
+
+    fn parse_assignment(&mut self) -> Result<AssignStmt, Vec<Diagnostic>> {
+        let (ada_name, name_span) = self.expect_local_ident("expected assignment target")?;
+        let canonical_name = canonical_local_name(&ada_name);
+        let Some(local) = self.locals.get(&canonical_name).cloned() else {
+            return Err(vec![Diagnostic::error(
+                format!("assignment to undeclared Ada local '{ada_name}'"),
+                Some(name_span),
+            )]);
+        };
+        self.expect(TokenKind::Assign, "expected ':=' in assignment")?;
+        let expr_tokens = self.collect_expr_tokens()?;
+        self.expect(TokenKind::Semicolon, "expected ';' after assignment")?;
+
+        Ok(AssignStmt {
+            ada_name: canonical_display_name(&ada_name),
+            c_name: local.c_name,
+            ada_expr: format_ada_expr(&expr_tokens),
+            c_expr: translate_expr_to_c(&expr_tokens, &self.locals)?,
         })
     }
 
@@ -370,6 +540,18 @@ impl Parser {
         }
     }
 
+    fn expect_local_ident(&mut self, message: &str) -> Result<(String, Span), Vec<Diagnostic>> {
+        match self.advance() {
+            Some(Token {
+                kind: TokenKind::Ident(value),
+                span,
+                ..
+            }) => Ok((value, span)),
+            Some(token) => Err(vec![Diagnostic::error(message, Some(token.span))]),
+            None => Err(vec![Diagnostic::error(message, self.previous_span())]),
+        }
+    }
+
     fn optional_ident(&mut self) -> Result<Option<String>, Vec<Diagnostic>> {
         match self.peek() {
             Some(Token {
@@ -405,6 +587,10 @@ impl Parser {
         }
     }
 
+    fn peek_kind_is(&self, kind: &TokenKind) -> bool {
+        self.peek().is_some_and(|token| token.kind == *kind)
+    }
+
     fn advance(&mut self) -> Option<Token> {
         let token = self.peek().cloned();
         if token.is_some() {
@@ -436,6 +622,18 @@ fn canonical_entry_name(value: &str) -> String {
         "Main".to_owned()
     } else {
         "Run".to_owned()
+    }
+}
+
+fn canonical_local_name(value: &str) -> String {
+    value.to_ascii_lowercase()
+}
+
+fn canonical_display_name(value: &str) -> String {
+    let mut chars = value.chars();
+    match chars.next() {
+        Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
+        None => value.to_owned(),
     }
 }
 
@@ -479,6 +677,13 @@ fn format_ada_expr(tokens: &[Token]) -> String {
                 output.push_str(&token.text);
                 previous_wants_space = true;
             }
+            TokenKind::Ident(ref value) => {
+                if previous_wants_space {
+                    output.push(' ');
+                }
+                output.push_str(&canonical_display_name(value));
+                previous_wants_space = true;
+            }
             _ => {
                 if previous_wants_space {
                     output.push(' ');
@@ -492,15 +697,18 @@ fn format_ada_expr(tokens: &[Token]) -> String {
     output.trim().to_owned()
 }
 
-fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
-    validate_expr_syntax(tokens, "Ada")?;
+fn translate_expr_to_c(
+    tokens: &[Token],
+    locals: &BTreeMap<String, LocalInfo>,
+) -> Result<String, Vec<Diagnostic>> {
+    validate_expr_syntax(tokens, "Ada", locals)?;
     let mut output = String::new();
     let mut index = 0;
 
     while let Some(token) = tokens.get(index) {
-        match token.kind {
+        match &token.kind {
             TokenKind::Number(value) => {
-                if value > i32::MAX as i64 {
+                if *value > i32::MAX as i64 {
                     return Err(vec![Diagnostic::error(
                         "integer literal is outside the signed 32-bit range",
                         Some(token.span.clone()),
@@ -524,13 +732,18 @@ fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
             TokenKind::Slash => output.push('/'),
             TokenKind::Mod => {
                 return Err(vec![Diagnostic::error(
-                    "Ada v1 does not implement mod yet",
+                    "Ada subset does not implement mod yet",
                     Some(token.span.clone()),
                 )]);
             }
+            TokenKind::Ident(value) => {
+                let canonical_name = canonical_local_name(value);
+                let local = locals.get(&canonical_name).expect("validated identifier");
+                output.push_str(&local.c_name);
+            }
             _ => {
                 return Err(vec![Diagnostic::error(
-                    "unsupported token in Ada v1 expression",
+                    "unsupported token in Ada expression",
                     Some(token.span.clone()),
                 )]);
             }
@@ -574,22 +787,42 @@ fn is_unary_operator(tokens: &[Token], index: usize) -> bool {
         )
 }
 
-fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diagnostic>> {
+fn validate_expr_syntax(
+    tokens: &[Token],
+    language: &str,
+    locals: &BTreeMap<String, LocalInfo>,
+) -> Result<(), Vec<Diagnostic>> {
     let mut expect_operand = true;
     let mut depth = 0usize;
 
     for token in tokens {
-        match token.kind {
+        match &token.kind {
             TokenKind::Number(value) => {
                 if !expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected operator before value in {language} v1 expression"),
+                        format!("expected operator before value in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
-                if value > 2_147_483_648 {
+                if *value > 2_147_483_648 {
                     return Err(vec![Diagnostic::error(
-                        format!("integer literal is outside the signed 32-bit range in {language} v1 expression"),
+                        format!("integer literal is outside the signed 32-bit range in {language} expression"),
+                        Some(token.span.clone()),
+                    )]);
+                }
+                expect_operand = false;
+            }
+            TokenKind::Ident(value) => {
+                if !expect_operand {
+                    return Err(vec![Diagnostic::error(
+                        format!("expected operator before value in {language} expression"),
+                        Some(token.span.clone()),
+                    )]);
+                }
+                let canonical_name = canonical_local_name(value);
+                if !locals.contains_key(&canonical_name) {
+                    return Err(vec![Diagnostic::error(
+                        format!("use of undeclared Ada local '{value}'"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -598,7 +831,7 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             TokenKind::LParen => {
                 if !expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected operator before '(' in {language} v1 expression"),
+                        format!("expected operator before '(' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -607,13 +840,13 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             TokenKind::RParen => {
                 if expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected value before ')' in {language} v1 expression"),
+                        format!("expected value before ')' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
                 if depth == 0 {
                     return Err(vec![Diagnostic::error(
-                        format!("unmatched ')' in {language} v1 expression"),
+                        format!("unmatched ')' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -628,7 +861,7 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             | TokenKind::Mod => {
                 if expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected value before operator in {language} v1 expression"),
+                        format!("expected value before operator in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -636,7 +869,7 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             }
             _ => {
                 return Err(vec![Diagnostic::error(
-                    "unsupported token in Ada v1 expression",
+                    "unsupported token in Ada expression",
                     Some(token.span.clone()),
                 )]);
             }
@@ -645,14 +878,14 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
 
     if depth > 0 {
         return Err(vec![Diagnostic::error(
-            format!("unclosed '(' in {language} v1 expression"),
+            format!("unclosed '(' in {language} expression"),
             tokens.last().map(|token| token.span.clone()),
         )]);
     }
 
     if expect_operand {
         return Err(vec![Diagnostic::error(
-            format!("expected value after operator in {language} v1 expression"),
+            format!("expected value after operator in {language} expression"),
             tokens.last().map(|token| token.span.clone()),
         )]);
     }
@@ -698,6 +931,24 @@ mod tests {
     #[test]
     fn accepts_int32_min_literal() {
         compile("function Run return Integer is begin return -2147483648; end Run;")
+            .expect("compile");
+    }
+
+    #[test]
+    fn accepts_declarations_assignments_and_identifier_expressions() {
+        let output = compile(
+            "function Main return Integer is\n   X : Integer := 40;\n   Y : Integer := 2;\nbegin\n   X := X + Y;\n   return X;\nend Main;\n",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.wasm_bytes > 0);
+    }
+
+    #[test]
+    fn accepts_case_insensitive_locals() {
+        compile("function Main return Integer is X : Integer := 40; begin x := X + 2; return x; end Main;")
             .expect("compile");
     }
 
@@ -751,10 +1002,78 @@ mod tests {
     }
 
     #[test]
+    fn rejects_use_before_declaration() {
+        let diagnostics =
+            lint("function Main return Integer is X : Integer := Y + 1; begin return X; end Main;");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_duplicate_local_declaration_case_insensitively() {
+        let diagnostics = lint(
+            "function Main return Integer is X : Integer := 1; x : Integer := 2; begin return X; end Main;",
+        );
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("duplicate"));
+    }
+
+    #[test]
+    fn rejects_assignment_to_undeclared_local() {
+        let diagnostics = lint("function Main return Integer is begin X := 2; return X; end Main;");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_unsupported_declaration_type() {
+        let diagnostics =
+            lint("function Main return Integer is X : Natural := 1; begin return X; end Main;");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("Integer"));
+    }
+
+    #[test]
+    fn rejects_uninitialized_declaration() {
+        let diagnostics =
+            lint("function Main return Integer is X : Integer; begin return X; end Main;");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains(":="));
+    }
+
+    #[test]
+    fn rejects_declaration_after_begin() {
+        let diagnostics =
+            lint("function Main return Integer is begin X : Integer := 1; return X; end Main;");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_statement_after_return() {
+        let diagnostics = lint("function Main return Integer is begin return 1; X := 2; end Main;");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("end"));
+    }
+
+    #[test]
     fn formats_supported_programs() {
         assert_eq!(
             format("function run return integer is begin return 5+6*7; end run;\n"),
             "function Run return Integer is\nbegin\n   return 5 + 6 * 7;\nend Run;\n"
+        );
+        assert_eq!(
+            format(
+                "function main return integer is x:integer:=1; y:integer:=x+1; begin x:=y+40; return x; end main;\n"
+            ),
+            "function Main return Integer is\n   X : Integer := 1;\n   Y : Integer := X + 1;\nbegin\n   X := Y + 40;\n   return X;\nend Main;\n"
         );
     }
 
