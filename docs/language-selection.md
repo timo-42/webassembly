@@ -52,9 +52,11 @@ package managers, or external link steps.
   `func run() int`, initialized `var name int = expr` declarations, short
   `name := expr` declarations, assignment to existing locals, identifier
   expressions, one final `return expr`, comments, and i32 arithmetic.
-- Swift: sixth popular compiled language slice. The initial subset accepts one
-  `func main() -> Int32` or `func run() -> Int32`, a tail expression or
-  `return expr`, comments, and i32 arithmetic.
+- Swift: sixth popular compiled language slice, now in its second feature
+  pass. The current subset accepts one `func main() -> Int32` or
+  `func run() -> Int32`, initialized `let` and `var` locals with optional
+  `: Int32`, assignment to `var` locals, identifier expressions, a final tail
+  expression or `return expr`, comments, and i32 arithmetic.
 - Ada: seventh popular compiled language slice. The initial subset accepts one
   `function Main return Integer is begin return expr; end Main;` or `Run`
   equivalent, Ada `--` comments, and i32 arithmetic.
@@ -121,8 +123,9 @@ native-code language used across Apple platforms and server-side Swift. A first
 browser compiler slice can avoid SwiftPM, modules, imports, Foundation, the
 standard library, ARC, ABI details, and runtime services by accepting one
 integer-returning function and compiling it to the repository's existing
-`run() -> i32` wasm contract. Later passes should add local bindings and simple
-statements before approaching Swift-specific type-system or runtime behavior.
+`run() -> i32` wasm contract. The second pass adds straight-line local bindings
+and mutable assignment before approaching Swift-specific control flow,
+type-system, or runtime behavior.
 
 ## Why Ada Seventh
 
@@ -221,8 +224,9 @@ programs that exercise compatible divisor and local-variable cases.
 The Swift smoke script downloads `swiftlang/swift` at commit
 `5b92e5c57d0058648761c5de01b7174f00337831`, verifies its Apache-2.0 license,
 downloads `test/Interpreter/binary_operator_perf.swift`, checks expected
-operator-test markers, and compiles local `func main() -> Int32` smoke programs
-that mirror compatible arithmetic from that source.
+operator-test markers plus Swift `let`/`var`/assignment/return markers, and
+compiles local `func main() -> Int32` smoke programs that mirror compatible
+arithmetic and local-variable cases from those sources.
 
 The Ada smoke script downloads the `intro-to-ada/Increment` example subtree from
 `michelou/ada-examples` at commit
