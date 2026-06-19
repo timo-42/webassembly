@@ -67,9 +67,10 @@ package managers, or external link steps.
   `implicit none`, initialized `integer :: name = expr` declarations,
   assignment statements before one final `stop expr`, identifier expressions,
   optional `end` forms, Fortran `!` comments, and i32 arithmetic.
-- Assembly: ninth popular compiled language slice. The initial subset accepts
-  a tiny x86-64/Intel-shaped `main:` or `run:` block with EAX immediate
-  arithmetic and `ret`.
+- Assembly: ninth popular compiled language slice, now in its second feature
+  pass. The current subset accepts a tiny x86-64/Intel-shaped `main:` or
+  `run:` block with EAX/EBX moves, immediate or register arithmetic, comments,
+  and `ret`.
 - Objective-C: tenth popular compiled language slice. The initial subset
   accepts one Foundation-free `int main(void)` or `int run(void)` with one
   `return` expression, optional `@autoreleasepool`, C-family comments, and i32
@@ -158,10 +159,11 @@ program-unit and type semantics.
 Assembly is the ninth language in the filtered compiled-to-binary order. It is
 not one language in the same sense as C or Fortran, so the first slice uses a
 small x86-64/Intel-shaped source surface that fits the repository's browser
-compiler model: one source string, one entry label, and EAX immediate
-arithmetic compiled to the existing `run() -> i32` wasm contract. Later passes
-should add sections, more registers, memory operands, labels, jumps, and ABI
-shapes before approaching object-file or machine-code assembly behavior.
+compiler model: one source string, one entry label, and EAX compiled to the
+existing `run() -> i32` wasm contract. The second pass adds EBX, register moves,
+and register-source arithmetic before later passes add sections, memory
+operands, labels, jumps, and ABI shapes before approaching object-file or
+machine-code assembly behavior.
 
 ## Why Objective-C Tenth
 
@@ -256,11 +258,12 @@ local-variable cases from those sources.
 
 The Assembly smoke script downloads `santi224m/learn-nasm` at commit
 `a3dedc7badfd6484ebce81949ab6f7c20b82072b`, verifies its MIT license markers,
-downloads upstream NASM arithmetic examples, checks `global _start`, `mov`,
-`add`, and `imul` markers, and compiles generated local Intel-shaped
-`main:`/EAX smoke programs that fit the first Assembly subset. The upstream
-examples use Linux `_start`, memory operands, and syscall exits, so they are
-used as license/source markers rather than compiled directly.
+downloads the upstream README, checks `mov eax, ebx`, `add eax, ebx`,
+`sub eax, ebx`, `imul rdx, rax`, and `mov rax, 1` markers, and compiles
+generated local Intel-shaped `main:` smoke programs that fit the EAX/EBX
+Assembly subset. The upstream examples use Linux `_start`, memory operands,
+extra registers, and syscall exits, so they are used as license/source markers
+rather than compiled directly.
 
 The Objective-C smoke script downloads `Kitware/CMake` at commit
 `258f92379f51f34449c40e870ab64eb68f60248d`, verifies its BSD-style license

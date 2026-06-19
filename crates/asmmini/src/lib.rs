@@ -31,11 +31,39 @@ impl EntryLabel {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum InstructionLine {
-    Mov(i32),
-    Add(i32),
-    Sub(i32),
-    Imul(i32),
+    Mov { dst: Register, src: Operand },
+    Add { dst: Register, src: Operand },
+    Sub { dst: Register, src: Operand },
+    Imul { dst: Register, src: Operand },
     Ret,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Register {
+    Eax,
+    Ebx,
+}
+
+impl Register {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Eax => "eax",
+            Self::Ebx => "ebx",
+        }
+    }
+
+    fn local_index(self) -> u32 {
+        match self {
+            Self::Eax => 0,
+            Self::Ebx => 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Operand {
+    Immediate(i32),
+    Register(Register),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,9 +97,9 @@ pub fn examples() -> Vec<LanguageExample> {
         LanguageExample {
             id: "run-label".to_owned(),
             title: "Run label arithmetic".to_owned(),
-            description: "Uses a run label, comments, and immediate arithmetic on eax."
+            description: "Uses a run label, comments, register moves, and arithmetic."
                 .to_owned(),
-            source: "run:\n  mov eax, 10\n  add eax, 5   ; 15\n  imul eax, 3  # 45\n  sub eax, 2\n  ret\n"
+            source: "run:\n  mov eax, 10\n  mov ebx, 5\n  add eax, ebx   ; 15\n  imul eax, 3    # 45\n  sub eax, 2\n  ret\n"
                 .to_owned(),
             stdin: String::new(),
             expected_stdout: "43".to_owned(),
@@ -81,9 +109,9 @@ pub fn examples() -> Vec<LanguageExample> {
 
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
-        summary: "A first-pass Intel-like x86-64 Assembly to WebAssembly compiler for one entry label."
+        summary: "A compact Intel-like x86-64 Assembly to WebAssembly compiler for one entry label."
             .to_owned(),
-        description: "Compiles a deliberately tiny x86-64/Intel-like Assembly subset directly into a WebAssembly binary. The first slice accepts one main or run label, immediate arithmetic on eax, comments with ; or #, and ret lowering through the shared run() -> i32 runtime contract."
+        description: "Compiles a deliberately tiny x86-64/Intel-like Assembly subset directly into a WebAssembly binary. The current slice accepts one main or run label, EAX and EBX register moves, immediate or register arithmetic, comments with ; or #, and ret lowering through the shared run() -> i32 runtime contract."
             .to_owned(),
         features: vec![
             LanguageFeature {
@@ -91,8 +119,8 @@ fn language_docs() -> LanguageDocs {
                 description: "Accepts an optional global/.globl directive for main or run plus one main: or run: label.".to_owned(),
             },
             LanguageFeature {
-                title: "Immediate eax arithmetic".to_owned(),
-                description: "Supports mov eax, imm, add eax, imm, sub eax, imm, imul eax, imm, and ret.".to_owned(),
+                title: "EAX/EBX arithmetic".to_owned(),
+                description: "Supports mov, add, sub, imul, and ret for EAX and EBX with signed decimal immediates or supported register operands.".to_owned(),
             },
             LanguageFeature {
                 title: "Assembly comments".to_owned(),
@@ -111,10 +139,10 @@ fn language_docs() -> LanguageDocs {
             LanguageLimitation {
                 category: LimitationCategory::Types,
                 status: LimitationStatus::Partial,
-                title: "Only eax with signed 32-bit immediates".to_owned(),
-                description: "The compiler only tracks eax and decimal i32 immediate values.".to_owned(),
+                title: "Only EAX/EBX with signed 32-bit values".to_owned(),
+                description: "The compiler only tracks eax, ebx, and decimal i32 immediate values.".to_owned(),
                 full_language_behavior: "x86-64 assembly exposes many registers, operand sizes, memory operands, relocations, and target-specific integer-width behavior.".to_owned(),
-                workaround: "Use decimal immediates that fit signed 32-bit arithmetic and keep all operations on eax.".to_owned(),
+                workaround: "Use decimal immediates that fit signed 32-bit arithmetic and keep data in eax or ebx.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Tooling,
@@ -181,25 +209,17 @@ pub fn format(source: &str) -> String {
             formatted.push_str(":\n");
             for instruction in &program.instructions {
                 match instruction {
-                    InstructionLine::Mov(value) => {
-                        formatted.push_str("  mov eax, ");
-                        formatted.push_str(&value.to_string());
-                        formatted.push('\n');
+                    InstructionLine::Mov { dst, src } => {
+                        format_instruction(&mut formatted, "mov", *dst, src);
                     }
-                    InstructionLine::Add(value) => {
-                        formatted.push_str("  add eax, ");
-                        formatted.push_str(&value.to_string());
-                        formatted.push('\n');
+                    InstructionLine::Add { dst, src } => {
+                        format_instruction(&mut formatted, "add", *dst, src);
                     }
-                    InstructionLine::Sub(value) => {
-                        formatted.push_str("  sub eax, ");
-                        formatted.push_str(&value.to_string());
-                        formatted.push('\n');
+                    InstructionLine::Sub { dst, src } => {
+                        format_instruction(&mut formatted, "sub", *dst, src);
                     }
-                    InstructionLine::Imul(value) => {
-                        formatted.push_str("  imul eax, ");
-                        formatted.push_str(&value.to_string());
-                        formatted.push('\n');
+                    InstructionLine::Imul { dst, src } => {
+                        format_instruction(&mut formatted, "imul", *dst, src);
                     }
                     InstructionLine::Ret => formatted.push_str("  ret\n"),
                 }
@@ -210,12 +230,25 @@ pub fn format(source: &str) -> String {
     }
 }
 
+fn format_instruction(output: &mut String, op: &str, dst: Register, src: &Operand) {
+    output.push_str("  ");
+    output.push_str(op);
+    output.push(' ');
+    output.push_str(dst.as_str());
+    output.push_str(", ");
+    match src {
+        Operand::Immediate(value) => output.push_str(&value.to_string()),
+        Operand::Register(register) => output.push_str(register.as_str()),
+    }
+    output.push('\n');
+}
+
 fn parse(source: &str) -> Result<ParsedProgram, Vec<Diagnostic>> {
     let mut directive = None;
     let mut declared_entry = None;
     let mut entry = None;
     let mut instructions = Vec::new();
-    let mut initialized = false;
+    let mut initialized = RegisterState::default();
     let mut saw_ret = false;
     let mut offset = 0;
 
@@ -283,17 +316,40 @@ fn parse(source: &str) -> Result<ParsedProgram, Vec<Diagnostic>> {
 
         let instruction = parse_instruction(trimmed, span.clone())?;
         match instruction {
-            InstructionLine::Mov(_) => initialized = true,
-            InstructionLine::Add(_) | InstructionLine::Sub(_) | InstructionLine::Imul(_) => {
-                if !initialized {
+            InstructionLine::Mov { dst, ref src } => {
+                if let Operand::Register(src_register) = src {
+                    if !initialized.is_initialized(*src_register) {
+                        return Err(vec![Diagnostic::error(
+                            format!("{} must be initialized before use", src_register.as_str()),
+                            Some(span),
+                        )]);
+                    }
+                }
+                initialized.mark_initialized(dst);
+            }
+            InstructionLine::Add { dst, ref src }
+            | InstructionLine::Sub { dst, ref src }
+            | InstructionLine::Imul { dst, ref src } => {
+                if !initialized.is_initialized(dst) {
                     return Err(vec![Diagnostic::error(
-                        "eax must be initialized with mov before arithmetic",
+                        format!(
+                            "{} must be initialized with mov before arithmetic",
+                            dst.as_str()
+                        ),
                         Some(span),
                     )]);
                 }
+                if let Operand::Register(src_register) = src {
+                    if !initialized.is_initialized(*src_register) {
+                        return Err(vec![Diagnostic::error(
+                            format!("{} must be initialized before use", src_register.as_str()),
+                            Some(span),
+                        )]);
+                    }
+                }
             }
             InstructionLine::Ret => {
-                if !initialized {
+                if !initialized.is_initialized(Register::Eax) {
                     return Err(vec![Diagnostic::error(
                         "eax must be initialized with mov before ret",
                         Some(span),
@@ -341,6 +397,28 @@ fn parse(source: &str) -> Result<ParsedProgram, Vec<Diagnostic>> {
         entry,
         instructions,
     })
+}
+
+#[derive(Debug, Default)]
+struct RegisterState {
+    eax: bool,
+    ebx: bool,
+}
+
+impl RegisterState {
+    fn is_initialized(&self, register: Register) -> bool {
+        match register {
+            Register::Eax => self.eax,
+            Register::Ebx => self.ebx,
+        }
+    }
+
+    fn mark_initialized(&mut self, register: Register) {
+        match register {
+            Register::Eax => self.eax = true,
+            Register::Ebx => self.ebx = true,
+        }
+    }
 }
 
 fn trim_line(line: &str, line_start: usize) -> Option<(&str, Span)> {
@@ -436,34 +514,51 @@ fn parse_instruction(text: &str, span: Span) -> Result<InstructionLine, Vec<Diag
     };
     let op = op.to_ascii_lowercase();
     let operands = rest.trim();
-    let Some((register, immediate)) = operands.split_once(',') else {
+    let Some((register, source)) = operands.split_once(',') else {
         return Err(vec![Diagnostic::error(
-            "expected operands in the form 'eax, imm'",
+            "expected operands in the form 'reg, operand'",
             Some(span),
         )]);
     };
-    if immediate.contains(',') {
+    if source.contains(',') {
         return Err(vec![Diagnostic::error(
-            "only one immediate operand is supported",
+            "only one source operand is supported",
             Some(span),
         )]);
     }
 
-    if !register.trim().eq_ignore_ascii_case("eax") {
-        return Err(vec![Diagnostic::error(
-            "only eax is supported in the first Assembly slice",
-            Some(span),
-        )]);
-    }
+    let dst = parse_register(register.trim(), span.clone())?;
+    let src = parse_operand(source.trim(), span.clone())?;
 
-    let value = parse_immediate(immediate.trim(), span.clone())?;
     match op.as_str() {
-        "mov" => Ok(InstructionLine::Mov(value)),
-        "add" => Ok(InstructionLine::Add(value)),
-        "sub" => Ok(InstructionLine::Sub(value)),
-        "imul" => Ok(InstructionLine::Imul(value)),
+        "mov" => Ok(InstructionLine::Mov { dst, src }),
+        "add" => Ok(InstructionLine::Add { dst, src }),
+        "sub" => Ok(InstructionLine::Sub { dst, src }),
+        "imul" => Ok(InstructionLine::Imul { dst, src }),
         _ => Err(vec![Diagnostic::error(
             format!("unsupported instruction '{op}'"),
+            Some(span),
+        )]),
+    }
+}
+
+fn parse_operand(text: &str, span: Span) -> Result<Operand, Vec<Diagnostic>> {
+    match text.to_ascii_lowercase().as_str() {
+        "eax" => Ok(Operand::Register(Register::Eax)),
+        "ebx" => Ok(Operand::Register(Register::Ebx)),
+        _ if text.chars().any(|ch| ch.is_ascii_alphabetic()) => {
+            parse_register(text, span).map(Operand::Register)
+        }
+        _ => parse_immediate(text, span).map(Operand::Immediate),
+    }
+}
+
+fn parse_register(text: &str, span: Span) -> Result<Register, Vec<Diagnostic>> {
+    match text.to_ascii_lowercase().as_str() {
+        "eax" => Ok(Register::Eax),
+        "ebx" => Ok(Register::Ebx),
+        _ => Err(vec![Diagnostic::error(
+            "only eax and ebx are supported in the current Assembly slice",
             Some(span),
         )]),
     }
@@ -494,34 +589,34 @@ fn emit_wasm(instructions: &[InstructionLine]) -> Vec<u8> {
     module.section(&exports);
 
     let mut code = CodeSection::new();
-    let mut function = Function::new([(1, ValType::I32)]);
+    let mut function = Function::new([(2, ValType::I32)]);
 
     for instruction in instructions {
         match instruction {
-            InstructionLine::Mov(value) => {
-                function.instruction(&Instruction::I32Const(*value));
-                function.instruction(&Instruction::LocalSet(0));
+            InstructionLine::Mov { dst, src } => {
+                emit_operand(&mut function, src);
+                function.instruction(&Instruction::LocalSet(dst.local_index()));
             }
-            InstructionLine::Add(value) => {
-                function.instruction(&Instruction::LocalGet(0));
-                function.instruction(&Instruction::I32Const(*value));
+            InstructionLine::Add { dst, src } => {
+                function.instruction(&Instruction::LocalGet(dst.local_index()));
+                emit_operand(&mut function, src);
                 function.instruction(&Instruction::I32Add);
-                function.instruction(&Instruction::LocalSet(0));
+                function.instruction(&Instruction::LocalSet(dst.local_index()));
             }
-            InstructionLine::Sub(value) => {
-                function.instruction(&Instruction::LocalGet(0));
-                function.instruction(&Instruction::I32Const(*value));
+            InstructionLine::Sub { dst, src } => {
+                function.instruction(&Instruction::LocalGet(dst.local_index()));
+                emit_operand(&mut function, src);
                 function.instruction(&Instruction::I32Sub);
-                function.instruction(&Instruction::LocalSet(0));
+                function.instruction(&Instruction::LocalSet(dst.local_index()));
             }
-            InstructionLine::Imul(value) => {
-                function.instruction(&Instruction::LocalGet(0));
-                function.instruction(&Instruction::I32Const(*value));
+            InstructionLine::Imul { dst, src } => {
+                function.instruction(&Instruction::LocalGet(dst.local_index()));
+                emit_operand(&mut function, src);
                 function.instruction(&Instruction::I32Mul);
-                function.instruction(&Instruction::LocalSet(0));
+                function.instruction(&Instruction::LocalSet(dst.local_index()));
             }
             InstructionLine::Ret => {
-                function.instruction(&Instruction::LocalGet(0));
+                function.instruction(&Instruction::LocalGet(Register::Eax.local_index()));
                 function.instruction(&Instruction::Return);
             }
         }
@@ -534,11 +629,22 @@ fn emit_wasm(instructions: &[InstructionLine]) -> Vec<u8> {
     module.finish()
 }
 
+fn emit_operand(function: &mut Function, operand: &Operand) {
+    match operand {
+        Operand::Immediate(value) => {
+            function.instruction(&Instruction::I32Const(*value));
+        }
+        Operand::Register(register) => {
+            function.instruction(&Instruction::LocalGet(register.local_index()));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use language_core::Severity;
-    use wasmparser::{Parser, Payload};
+    use wasmparser::{Operator, Parser, Payload};
 
     #[test]
     fn compiles_global_main_to_valid_wasm() {
@@ -560,6 +666,60 @@ mod tests {
     }
 
     #[test]
+    fn accepts_ebx_register_moves_and_arithmetic() {
+        let output = compile(
+            "main:\n  mov eax, 10\n  mov ebx, 5\n  add eax, ebx\n  imul ebx, 3\n  sub eax, ebx\n  mov eax, ebx\n  ret\n",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert_eq!(output.metadata.instructions, 7);
+    }
+
+    #[test]
+    fn emits_cross_register_sub_in_source_order() {
+        let output = compile("main:\n  mov eax, 10\n  mov ebx, 3\n  sub eax, ebx\n  ret\n")
+            .expect("compile");
+        let ops = function_operator_names(&output.wasm);
+        let sub_position = ops
+            .iter()
+            .position(|op| op == "i32.sub")
+            .expect("sub operator");
+        assert_eq!(
+            &ops[sub_position - 2..=sub_position + 1],
+            ["local.get 0", "local.get 1", "i32.sub", "local.set 0"]
+        );
+        assert!(ops.contains(&"local.get 0".to_owned()));
+        assert!(ops.contains(&"local.get 1".to_owned()));
+    }
+
+    #[test]
+    fn accepts_self_source_arithmetic() {
+        compile("main:\n  mov eax, 5\n  add eax, eax\n  ret\n").expect("compile");
+    }
+
+    #[test]
+    fn ret_still_returns_eax_after_ebx_work() {
+        let output =
+            compile("main:\n  mov ebx, 42\n  mov eax, 0\n  add ebx, 1\n  ret\n").expect("compile");
+        let ops = function_operator_names(&output.wasm);
+        let return_position = ops
+            .iter()
+            .position(|op| op == "return")
+            .expect("return operator");
+        assert_eq!(ops[return_position - 1], "local.get 0");
+    }
+
+    #[test]
+    fn accepts_comments_with_register_operands() {
+        compile(
+            "main:\n  mov eax, 10 ; initialize result\n  mov ebx, 2 # initialize rhs\n  imul eax, ebx ; multiply\n  ret\n",
+        )
+        .expect("compile");
+    }
+
+    #[test]
     fn reports_uninitialized_eax() {
         let diagnostics = lint("main:\n  add eax, 1\n  ret\n");
         assert_eq!(diagnostics.len(), 1);
@@ -570,10 +730,56 @@ mod tests {
     }
 
     #[test]
+    fn reports_uninitialized_source_register() {
+        let diagnostics = lint("main:\n  mov eax, ebx\n  ret\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0]
+            .message
+            .contains("ebx must be initialized before use"));
+    }
+
+    #[test]
+    fn reports_uninitialized_ebx_arithmetic() {
+        let diagnostics = lint("main:\n  add ebx, 1\n  mov eax, ebx\n  ret\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0]
+            .message
+            .contains("ebx must be initialized with mov before arithmetic"));
+    }
+
+    #[test]
+    fn rejects_unsupported_registers() {
+        let diagnostics = lint("main:\n  mov ecx, 1\n  ret\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("only eax and ebx"));
+    }
+
+    #[test]
+    fn rejects_unsupported_source_registers() {
+        let diagnostics = lint("main:\n  mov eax, ecx\n  ret\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("only eax and ebx"));
+    }
+
+    #[test]
+    fn rejects_unsupported_directives() {
+        let diagnostics = lint("section .text\nmain:\n  mov eax, 1\n  ret\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("expected main"));
+    }
+
+    #[test]
     fn formats_supported_programs() {
         assert_eq!(
-            format("global MAIN\nMAIN:\nmov EAX, +40 ; keep going\nadd eax, 2\nret\n"),
-            "global main\nmain:\n  mov eax, 40\n  add eax, 2\n  ret\n"
+            format(
+                "global MAIN\nMAIN:\nmov EBX, +40 ; keep going\nmov EAX, ebx\nadd eax, 2\nret\n"
+            ),
+            "global main\nmain:\n  mov ebx, 40\n  mov eax, ebx\n  add eax, 2\n  ret\n"
         );
     }
 
@@ -602,5 +808,31 @@ mod tests {
             }
         }
         false
+    }
+
+    fn function_operator_names(wasm: &[u8]) -> Vec<String> {
+        let mut names = Vec::new();
+        for payload in Parser::new(0).parse_all(wasm) {
+            let Ok(Payload::CodeSectionEntry(body)) = payload else {
+                continue;
+            };
+            let mut operators = body.get_operators_reader().expect("operators");
+            while !operators.eof() {
+                let operator = operators.read().expect("operator");
+                let name = match operator {
+                    Operator::I32Const { value } => format!("i32.const {value}"),
+                    Operator::LocalGet { local_index } => format!("local.get {local_index}"),
+                    Operator::LocalSet { local_index } => format!("local.set {local_index}"),
+                    Operator::I32Add => "i32.add".to_owned(),
+                    Operator::I32Sub => "i32.sub".to_owned(),
+                    Operator::I32Mul => "i32.mul".to_owned(),
+                    Operator::Return => "return".to_owned(),
+                    Operator::End => "end".to_owned(),
+                    _ => continue,
+                };
+                names.push(name);
+            }
+        }
+        names
     }
 }
