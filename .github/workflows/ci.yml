@@ -25,6 +25,7 @@ jobs:
       - run: bash scripts/run-upstream-cpp-smoke.sh
       - run: bash scripts/run-upstream-fortran-smoke.sh
       - run: bash scripts/run-upstream-go-smoke.sh
+      - run: bash scripts/run-upstream-objectivec-smoke.sh
       - run: bash scripts/run-upstream-objectpascal-smoke.sh
       - run: bash scripts/run-upstream-rust-smoke.sh
       - run: bash scripts/run-upstream-swift-smoke.sh

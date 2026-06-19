@@ -18,6 +18,7 @@ cppmini.workspace = true
 fortranmini.workspace = true
 gomini.workspace = true
 language-core.workspace = true
+objcmini.workspace = true
 pasmini.workspace = true
 rustmini.workspace = true
 swiftmini.workspace = true

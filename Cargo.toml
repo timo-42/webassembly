@@ -16,6 +16,8 @@ members = [
   "crates/gomini",
   "crates/gomini-wasm",
   "crates/language-core",
+  "crates/objcmini",
+  "crates/objcmini-wasm",
   "crates/pasmini",
   "crates/pasmini-wasm",
   "crates/rustmini",
@@ -42,6 +44,7 @@ cmini = { path = "crates/cmini" }
 cppmini = { path = "crates/cppmini" }
 fortranmini = { path = "crates/fortranmini" }
 gomini = { path = "crates/gomini" }
+objcmini = { path = "crates/objcmini" }
 pasmini = { path = "crates/pasmini" }
 rustmini = { path = "crates/rustmini" }
 swiftmini = { path = "crates/swiftmini" }
