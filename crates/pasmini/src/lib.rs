@@ -13,6 +13,9 @@ enum TokenKind {
     End,
     Halt,
     Exit,
+    If,
+    Then,
+    Else,
     Integer,
     Div,
     Ident(String),
@@ -58,9 +61,9 @@ pub fn examples() -> Vec<LanguageExample> {
         },
         LanguageExample {
             id: "variables".to_owned(),
-            title: "Variables and assignment".to_owned(),
-            description: "Uses integer variables, assignment, comments, and Pascal div.".to_owned(),
-            source: "program Answer;\nvar\n  x: Integer;\n  y: Integer;\nbegin\n  // variables are i32 values in v2.\n  x := 40;\n  y := 4 div 2;\n  Halt(x + y);\nend.\n".to_owned(),
+            title: "Variables, assignment, and if".to_owned(),
+            description: "Uses integer variables, assignment, comments, Pascal div, and a block if statement.".to_owned(),
+            source: "program Answer;\nvar\n  x: Integer;\n  y: Integer;\nbegin\n  // variables are i32 values in v3.\n  x := 40;\n  y := 4 div 2;\n  if y then\n  begin\n    x := x + y;\n  end;\n  Halt(x);\nend.\n".to_owned(),
             stdin: String::new(),
             expected_stdout: "42".to_owned(),
         },
@@ -71,7 +74,7 @@ fn language_docs() -> LanguageDocs {
     LanguageDocs {
         summary: "A compact Delphi/Object Pascal-to-WebAssembly compiler for tiny integer programs."
             .to_owned(),
-        description: "Compiles a deliberately small Object Pascal subset directly into a WebAssembly binary. The current slice accepts an optional program header, optional integer variable declarations, straight-line assignments, and a final Halt or Exit statement with a signed 32-bit integer expression."
+        description: "Compiles a deliberately small Object Pascal subset directly into a WebAssembly binary. The current slice accepts an optional program header, optional integer variable declarations, assignments, block if/else statements, and a final Halt or Exit statement with a signed 32-bit integer expression."
             .to_owned(),
         features: vec![
             LanguageFeature {
@@ -81,6 +84,10 @@ fn language_docs() -> LanguageDocs {
             LanguageFeature {
                 title: "Integer variables".to_owned(),
                 description: "Supports var declarations like x: Integer; plus x := expr; assignments before the final exit statement.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Block if statements".to_owned(),
+                description: "Supports if expr then begin ... end with an optional else begin ... end branch.".to_owned(),
             },
             LanguageFeature {
                 title: "Exit-code statement".to_owned(),
@@ -95,10 +102,10 @@ fn language_docs() -> LanguageDocs {
             LanguageLimitation {
                 category: LimitationCategory::Syntax,
                 status: LimitationStatus::Partial,
-                title: "Straight-line program only".to_owned(),
-                description: "The program body supports assignments followed by one final Halt(expr) or Exit(expr) statement.".to_owned(),
+                title: "One program body".to_owned(),
+                description: "The program body supports assignments, block if/else statements, and one final Halt(expr) or Exit(expr) statement.".to_owned(),
                 full_language_behavior: "Delphi/Object Pascal supports declarations, units, uses clauses, variables, routines, classes, properties, exceptions, generics, and many statement forms.".to_owned(),
-                workaround: "Keep examples to integer variables and straight-line assignments until later Object Pascal passes add broader statements and routines.".to_owned(),
+                workaround: "Keep examples to integer variables, assignments, block conditionals, and one final exit until later Object Pascal passes add broader statements and routines.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
@@ -137,11 +144,38 @@ pub fn compile(source: &str) -> Result<CompileOutput, Vec<Diagnostic>> {
     for declaration in &parsed.declarations {
         c_source.push_str(&format!(" int {} = 0;", declaration.c_name));
     }
-    for assignment in &parsed.assignments {
-        c_source.push_str(&format!(" {} = {};", assignment.c_name, assignment.c_expr));
+    for statement in &parsed.statements {
+        emit_stmt_to_c(statement, &mut c_source);
     }
     c_source.push_str(&format!(" return {}; }}", parsed.result.c_expr));
     cmini::compile(&c_source)
+}
+
+fn emit_stmt_to_c(statement: &Stmt, output: &mut String) {
+    match statement {
+        Stmt::Assign(assignment) => {
+            output.push_str(&format!(" {} = {};", assignment.c_name, assignment.c_expr));
+        }
+        Stmt::If {
+            condition_c,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            output.push_str(&format!(" if ({condition_c}) {{"));
+            for statement in then_branch {
+                emit_stmt_to_c(statement, output);
+            }
+            output.push_str(" }");
+            if !else_branch.is_empty() {
+                output.push_str(" else {");
+                for statement in else_branch {
+                    emit_stmt_to_c(statement, output);
+                }
+                output.push_str(" }");
+            }
+        }
+    }
 }
 
 pub fn lint(source: &str) -> Vec<Diagnostic> {
@@ -168,11 +202,8 @@ pub fn format(source: &str) -> String {
                 output
             };
             let mut statements = String::new();
-            for assignment in &parsed.assignments {
-                statements.push_str(&format!(
-                    "  {} := {};\n",
-                    assignment.pascal_name, assignment.pascal_expr
-                ));
+            for statement in &parsed.statements {
+                format_stmt(statement, 1, &mut statements);
             }
             let exit_name = match parsed.result.kind {
                 ExitKind::Halt => "Halt",
@@ -187,11 +218,47 @@ pub fn format(source: &str) -> String {
     }
 }
 
+fn format_stmt(statement: &Stmt, depth: usize, output: &mut String) {
+    let indent = "  ".repeat(depth);
+    match statement {
+        Stmt::Assign(assignment) => {
+            output.push_str(&format!(
+                "{indent}{} := {};\n",
+                assignment.pascal_name, assignment.pascal_expr
+            ));
+        }
+        Stmt::If {
+            condition_pascal,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            output.push_str(&format!("{indent}if {condition_pascal} then\n"));
+            output.push_str(&format!("{indent}begin\n"));
+            for statement in then_branch {
+                format_stmt(statement, depth + 1, output);
+            }
+            output.push_str(&format!("{indent}end"));
+            if else_branch.is_empty() {
+                output.push_str(";\n");
+            } else {
+                output.push('\n');
+                output.push_str(&format!("{indent}else\n"));
+                output.push_str(&format!("{indent}begin\n"));
+                for statement in else_branch {
+                    format_stmt(statement, depth + 1, output);
+                }
+                output.push_str(&format!("{indent}end;\n"));
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ParsedProgram {
     program_name: Option<String>,
     declarations: Vec<VarDecl>,
-    assignments: Vec<AssignStmt>,
+    statements: Vec<Stmt>,
     result: ExitStmt,
 }
 
@@ -208,6 +275,17 @@ struct AssignStmt {
     c_name: String,
     pascal_expr: String,
     c_expr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stmt {
+    Assign(AssignStmt),
+    If {
+        condition_pascal: String,
+        condition_c: String,
+        then_branch: Vec<Stmt>,
+        else_branch: Vec<Stmt>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -367,6 +445,9 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                     "end" => TokenKind::End,
                     "halt" => TokenKind::Halt,
                     "exit" => TokenKind::Exit,
+                    "if" => TokenKind::If,
+                    "then" => TokenKind::Then,
+                    "else" => TokenKind::Else,
                     "integer" => TokenKind::Integer,
                     "div" => TokenKind::Div,
                     _ => TokenKind::Ident(text.to_owned()),
@@ -423,7 +504,7 @@ impl Parser {
         };
 
         self.expect(TokenKind::Begin, "expected begin before program body")?;
-        let mut assignments = Vec::new();
+        let mut statements = Vec::new();
         while !self.peek_is_halt_like() {
             if self
                 .peek()
@@ -434,7 +515,7 @@ impl Parser {
                     self.current_span(),
                 )]);
             }
-            assignments.push(self.parse_assignment()?);
+            statements.push(self.parse_statement()?);
         }
         let result = self.parse_exit_statement()?;
         self.expect(TokenKind::End, "expected end after program body")?;
@@ -443,7 +524,7 @@ impl Parser {
         Ok(ParsedProgram {
             program_name,
             declarations,
-            assignments,
+            statements,
             result,
         })
     }
@@ -478,6 +559,72 @@ impl Parser {
             declarations.push(declaration);
         }
         Ok(declarations)
+    }
+
+    fn parse_statement(&mut self) -> Result<Stmt, Vec<Diagnostic>> {
+        if self.peek().is_some_and(|token| token.kind == TokenKind::If) {
+            return self.parse_if_statement();
+        }
+        self.parse_assignment().map(Stmt::Assign)
+    }
+
+    fn parse_if_statement(&mut self) -> Result<Stmt, Vec<Diagnostic>> {
+        self.expect(TokenKind::If, "expected if")?;
+        let condition_tokens = self.collect_expr_until_then()?;
+        self.expect(TokenKind::Then, "expected then after if condition")?;
+        let then_branch = self.parse_statement_block("then")?;
+
+        let had_semicolon = self.matches(&TokenKind::Semicolon);
+        if had_semicolon
+            && self
+                .peek()
+                .is_some_and(|token| token.kind == TokenKind::Else)
+        {
+            return Err(vec![Diagnostic::error(
+                "do not put ';' before else in Object Pascal if statements",
+                self.current_span(),
+            )]);
+        }
+
+        let else_branch = if self.matches(&TokenKind::Else) {
+            let branch = self.parse_statement_block("else")?;
+            self.matches(&TokenKind::Semicolon);
+            branch
+        } else {
+            Vec::new()
+        };
+
+        Ok(Stmt::If {
+            condition_pascal: format_pascal_expr(&condition_tokens),
+            condition_c: translate_expr_to_c(&condition_tokens, &self.variables)?,
+            then_branch,
+            else_branch,
+        })
+    }
+
+    fn parse_statement_block(&mut self, label: &str) -> Result<Vec<Stmt>, Vec<Diagnostic>> {
+        self.expect(TokenKind::Begin, &format!("expected begin after {label}"))?;
+        let mut statements = Vec::new();
+        while !self
+            .peek()
+            .is_some_and(|token| token.kind == TokenKind::End)
+        {
+            if self.peek_is_halt_like() {
+                return Err(vec![Diagnostic::error(
+                    "Halt or Exit inside if blocks is not supported yet",
+                    self.current_span(),
+                )]);
+            }
+            if self.peek().is_none() {
+                return Err(vec![Diagnostic::error(
+                    "expected end after if block",
+                    self.previous_span(),
+                )]);
+            }
+            statements.push(self.parse_statement()?);
+        }
+        self.expect(TokenKind::End, "expected end after if block")?;
+        Ok(statements)
     }
 
     fn parse_assignment(&mut self) -> Result<AssignStmt, Vec<Diagnostic>> {
@@ -545,6 +692,35 @@ impl Parser {
         if expr_tokens.is_empty() {
             return Err(vec![Diagnostic::error(
                 "expected expression in assignment",
+                self.current_span(),
+            )]);
+        }
+
+        Ok(expr_tokens)
+    }
+
+    fn collect_expr_until_then(&mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
+        let mut depth = 0usize;
+        let mut expr_tokens = Vec::new();
+
+        while let Some(token) = self.peek() {
+            match token.kind {
+                TokenKind::Then if depth == 0 => break,
+                TokenKind::LParen => {
+                    depth += 1;
+                    expr_tokens.push(self.advance().expect("peeked token"));
+                }
+                TokenKind::RParen => {
+                    depth = depth.saturating_sub(1);
+                    expr_tokens.push(self.advance().expect("peeked token"));
+                }
+                _ => expr_tokens.push(self.advance().expect("peeked token")),
+            }
+        }
+
+        if expr_tokens.is_empty() {
+            return Err(vec![Diagnostic::error(
+                "expected condition expression after if",
                 self.current_span(),
             )]);
         }
@@ -872,6 +1048,26 @@ mod tests {
     }
 
     #[test]
+    fn accepts_if_then_else_blocks() {
+        let output = compile(
+            "program Answer;\nvar\n  x: Integer;\nbegin\n  x := 0;\n  if 1 then\n  begin\n    x := 42;\n  end\n  else\n  begin\n    x := 0;\n  end;\n  Halt(x);\nend.\n",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.instructions >= 10);
+    }
+
+    #[test]
+    fn accepts_if_without_else_and_nested_if() {
+        compile(
+            "var\n  x: Integer;\nbegin\n  x := 0;\n  if 1 then\n  begin\n    if x + 1 then\n    begin\n      x := 42;\n    end;\n  end;\n  Exit(x);\nend.\n",
+        )
+        .expect("compile");
+    }
+
+    #[test]
     fn accepts_case_insensitive_identifiers() {
         compile("var\n  X: Integer;\nbegin\n  x := 40;\n  Halt(X + 2);\nend.").expect("compile");
     }
@@ -909,6 +1105,49 @@ mod tests {
     }
 
     #[test]
+    fn rejects_unblocked_if_body() {
+        let diagnostics = lint("var\n  x: Integer;\nbegin\n  if 1 then x := 2;\n  Halt(x);\nend.");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("begin"));
+    }
+
+    #[test]
+    fn rejects_semicolon_before_else() {
+        let diagnostics = lint(
+            "var\n  x: Integer;\nbegin\n  if 1 then\n  begin\n    x := 2;\n  end;\n  else\n  begin\n    x := 3;\n  end;\n  Halt(x);\nend.",
+        );
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("before else"));
+    }
+
+    #[test]
+    fn rejects_exit_inside_if_block() {
+        let diagnostics =
+            lint("begin\n  if 1 then\n  begin\n    Halt(1);\n  end;\n  Halt(2);\nend.");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("inside if"));
+    }
+
+    #[test]
+    fn rejects_var_inside_if_block() {
+        let diagnostics = lint(
+            "begin\n  if 1 then\n  begin\n    var\n      x: Integer;\n  end;\n  Halt(2);\nend.",
+        );
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+    }
+
+    #[test]
+    fn rejects_stray_else() {
+        let diagnostics = lint("begin\n  else\n  begin\n  end;\n  Halt(1);\nend.");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+    }
+
+    #[test]
     fn rejects_real_division_operator() {
         let diagnostics = lint("begin Halt(8 / 2); end.");
         assert_eq!(diagnostics.len(), 1);
@@ -927,8 +1166,8 @@ mod tests {
     #[test]
     fn formats_supported_programs() {
         assert_eq!(
-            format("program answer;var x:integer;begin x:=40;halt(x+2);end."),
-            "program answer;\nvar\n  x: Integer;\nbegin\n  x := 40;\n  Halt(x + 2);\nend.\n"
+            format("program answer;var x:integer;begin x:=40;if x then begin x:=x+2;end else begin x:=1;end;halt(x);end."),
+            "program answer;\nvar\n  x: Integer;\nbegin\n  x := 40;\n  if x then\n  begin\n    x := x + 2;\n  end\n  else\n  begin\n    x := 1;\n  end;\n  Halt(x);\nend.\n"
         );
     }
 

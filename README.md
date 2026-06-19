@@ -8,7 +8,7 @@ browser without a backend service.
 ## Current Milestone
 
 The current languages are Brainfuck, Tiny BASIC, a third-pass C subset, a
-third-pass C++ subset, a second-pass Delphi/Object Pascal subset, a second-pass
+third-pass C++ subset, a third-pass Delphi/Object Pascal subset, a second-pass
 Rust subset, a second-pass Go subset, a second-pass Swift subset, a second-pass
 Ada subset, a second-pass Fortran subset, a second-pass Assembly subset, and a
 second-pass Objective-C subset.
@@ -377,12 +377,13 @@ initializers, control flow beyond braced `if`/`else`, includes, macros,
 
 ## Delphi/Object Pascal
 
-Delphi/Object Pascal v2 supports a deliberately small program subset:
+Delphi/Object Pascal v3 supports a deliberately small program subset:
 
 - optional `program Name;`
 - optional `var` declarations with one `name: Integer;` per line
 - `begin ... end.`
 - `name := expr;` assignments to declared variables
+- block `if expr then begin ... end` statements with optional `else begin ... end`
 - a final `Halt(expr);` or `Exit(expr);` statement
 - variable references in expressions
 - signed 32-bit decimal integer literals
@@ -394,11 +395,11 @@ Generated Delphi/Object Pascal modules export:
 
 - `run() -> i32`
 
-The JavaScript adapter returns `{ exitCode }` from `run()`. This slice is still
-straight-line only; it does not support `uses`, units, comma declarations,
-initialized declarations, procedures, functions, strings, records, classes,
-properties, exceptions, generics, WriteLn, the Delphi RTL, or Free Pascal
-compatibility modes.
+The JavaScript adapter returns `{ exitCode }` from `run()`. This slice does not
+support `uses`, units, comma declarations, initialized declarations, unblocked
+`if`, semicolons before `else`, `Halt` or `Exit` inside branches, comparisons,
+procedures, functions, strings, records, classes, properties, exceptions,
+generics, WriteLn, the Delphi RTL, or Free Pascal compatibility modes.
 
 ## Rust
 

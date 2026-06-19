@@ -72,6 +72,7 @@ grep -q "The MIT License (MIT)" "$TMP_DIR/drk-LICENSE" || {
   exit 1
 }
 fetch_to "$DRK_BASE_URL/examples/assignment.pas" "$TMP_DIR/drk-assignment.pas"
+fetch_to "$DRK_BASE_URL/examples/if.pas" "$TMP_DIR/drk-if.pas"
 grep -qi "var a , b , c : integer" "$TMP_DIR/drk-assignment.pas" || {
   echo "DrkSephy assignment var marker missing" >&2
   exit 1
@@ -82,6 +83,18 @@ grep -q ":=" "$TMP_DIR/drk-assignment.pas" || {
 }
 grep -q "b := a \\* 2" "$TMP_DIR/drk-assignment.pas" || {
   echo "DrkSephy assignment expression marker missing" >&2
+  exit 1
+}
+grep -q "PROGRAM IFELSE;" "$TMP_DIR/drk-if.pas" || {
+  echo "DrkSephy if program marker missing" >&2
+  exit 1
+}
+grep -q "IF x > 3 THEN" "$TMP_DIR/drk-if.pas" || {
+  echo "DrkSephy IF/THEN marker missing" >&2
+  exit 1
+}
+grep -qi "else" "$TMP_DIR/drk-if.pas" || {
+  echo "DrkSephy else marker missing" >&2
   exit 1
 }
 
@@ -103,6 +116,10 @@ grep -q "Exit(False)" "$TMP_DIR/ZstdLib.pas" || {
   echo "ZSTD Pascal Exit marker missing" >&2
   exit 1
 }
+grep -q "if ZSTD_isError(OutLen) then Exit(False);" "$TMP_DIR/ZstdLib.pas" || {
+  echo "ZSTD Pascal if/then Exit marker missing" >&2
+  exit 1
+}
 
 (
   cd "$ROOT"
@@ -119,6 +136,8 @@ cases=(
   $'4	var\n  a: Integer;\n  b: Integer;\n  c: Integer;\nbegin\n  a := 8 * 2;\n  b := a * 2;\n  c := b div 8;\n  Halt(c);\nend.'
   $'42	var\n  value: Integer;\nbegin\n  // Exit marker mirrored from MIT Delphi sources.\n  value := 40 + 2;\n  Exit(value);\nend.'
   $'42	var\n  X: Integer;\nbegin\n  x := 40;\n  Halt(X + 2);\nend.'
+  $'42	var\n  value: Integer;\nbegin\n  value := 40;\n  if value then\n  begin\n    value := value + 2;\n  end;\n  Halt(value);\nend.'
+  $'7	var\n  value: Integer;\nbegin\n  value := 0;\n  if value then\n  begin\n    value := 1;\n  end\n  else\n  begin\n    value := 7;\n  end;\n  Halt(value);\nend.'
 )
 
 index=0
@@ -151,4 +170,4 @@ SRC
   index=$((index + 1))
 done
 
-echo "verified MIT-licensed upstream Pascal variable/assignment markers from SharpPascal ${SHARPPASCAL_COMMIT}, DrkSephy/pascal-compiler ${DRK_PASCAL_COMMIT}, and ZSTD Pascal ${ZSTD_PASCAL_COMMIT}; ran ${#cases[@]} local Object Pascal smoke cases"
+echo "verified MIT-licensed upstream Pascal variable/assignment/if markers from SharpPascal ${SHARPPASCAL_COMMIT}, DrkSephy/pascal-compiler ${DRK_PASCAL_COMMIT}, and ZSTD Pascal ${ZSTD_PASCAL_COMMIT}; ran ${#cases[@]} local Object Pascal smoke cases"

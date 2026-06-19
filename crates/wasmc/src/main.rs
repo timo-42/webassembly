@@ -405,7 +405,7 @@ mod tests {
         let source = dir.join("answer.pas");
         fs::write(
             &source,
-            "program Answer;\nvar\n  x: Integer;\nbegin\n  x := 40;\n  Halt(x + 2);\nend.\n",
+            "program Answer;\nvar\n  x: Integer;\nbegin\n  x := 40;\n  if x then\n  begin\n    x := x + 2;\n  end;\n  Halt(x);\nend.\n",
         )
         .expect("write source");
 

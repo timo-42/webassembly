@@ -39,10 +39,11 @@ package managers, or external link steps.
   C++ line/block comments, and deliberately avoids namespaces, classes,
   templates, overloads, references, exceptions, and the standard library.
 - Delphi/Object Pascal: third popular compiled language slice, now in its
-  second feature pass. The current subset accepts an optional `program Name;`,
-  optional `var` declarations for integer variables, straight-line `:=`
-  assignments, one final `Halt(expr)` or `Exit(expr)` statement, identifier
-  expressions, i32 arithmetic, Pascal `div`, and Pascal comment forms.
+  third feature pass. The current subset accepts an optional `program Name;`,
+  optional `var` declarations for integer variables, `:=` assignments, block
+  `if`/`then`/`else` statements, one final `Halt(expr)` or `Exit(expr)`
+  statement, identifier expressions, i32 arithmetic, Pascal `div`, and Pascal
+  comment forms.
 - Rust: fourth popular compiled language slice, now in its second feature pass.
   The current subset accepts a single `fn main() -> i32` or `fn run() -> i32`
   item, initialized `let` bindings with optional `mut` and optional `: i32`,
@@ -102,7 +103,8 @@ order. Delphi is a native-code toolchain family and Object Pascal has a compact
 program shape that fits this repository's one-file compiler model for a first
 slice. The initial implementation uses `Halt(expr)` or `Exit(expr)` as a
 process-style return value while leaving units, declarations, routines, classes,
-and RTL support for later passes.
+and RTL support for later passes. The third pass adds block conditionals before
+broader Pascal statement forms or comparison operators.
 
 ## Why Rust Fourth
 
@@ -219,8 +221,8 @@ The Delphi/Object Pascal smoke script downloads `enif77/SharpPascal` at commit
 downloads a tiny upstream Pascal resource program. SharpPascal's resource
 programs are broader than the current Object Pascal slice, so the script uses
 that upstream source as a license/source availability check and runs local
-`var`/assignment/`Halt(expr)` programs in a temporary directory for executable
-validation.
+`var`/assignment/block-if/`Halt(expr)` programs in a temporary directory for
+executable validation.
 
 The Rust smoke script downloads `rust-lang/rust` at commit
 `c55fad5a9048ad0f7cff2a4867a297647af9392b`, verifies its MIT/Apache-2.0 license
