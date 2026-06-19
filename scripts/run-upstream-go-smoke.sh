@@ -44,6 +44,18 @@ if ! grep -q "Test integer division by constants" "$TMP_DIR/divconst.go"; then
   echo "unexpected upstream Go test content in test/ken/divconst.go" >&2
   exit 1
 fi
+fetch_to "$BASE_URL/test/ken/simpvar.go" "$TMP_DIR/simpvar.go"
+fetch_to "$BASE_URL/test/return.go" "$TMP_DIR/return.go"
+fetch_to "$BASE_URL/test/codegen/arithmetic.go" "$TMP_DIR/arithmetic.go"
+
+grep -Fq $'var\tx,y\tint;' "$TMP_DIR/simpvar.go"
+grep -Fq "x = x+y;" "$TMP_DIR/simpvar.go"
+grep -Fq "a := int64(rand.Uint32())" "$TMP_DIR/divconst.go"
+grep -Fq "a = (a << 32) | int64(rand.Uint32())" "$TMP_DIR/divconst.go"
+grep -Fq "return a" "$TMP_DIR/divconst.go"
+grep -Fq "// return is okay" "$TMP_DIR/return.go"
+grep -Fq "b := 40 - a" "$TMP_DIR/arithmetic.go"
+grep -Fq "return 15*n + 31*n // 46n" "$TMP_DIR/arithmetic.go"
 
 (
   cd "$ROOT"
@@ -88,4 +100,36 @@ SRC
   done
 done
 
-echo "ran ${index} BSD-licensed upstream Go divisor smoke cases from golang/go ${GO_COMMIT}"
+local_cases=(
+  $'42\tvalue := 40\n    value = value + 2\n    return value'
+  $'35\tvar x int = 15\n    y := 20\n    x = x + y\n    return x'
+  $'60\ta := 40\n    return 40 - (20 - a)'
+  $'276\tn := 6\n    return 15*n + 31*n'
+  $'2\tx := 1\n    x = 2\n    y := x\n    return y'
+)
+
+for case in "${local_cases[@]}"; do
+  expected="${case%%	*}"
+  body="${case#*	}"
+  source="$TMP_DIR/local_${index}.go"
+  output="$TMP_DIR/local_${index}"
+  cat >"$source" <<SRC
+package main
+
+func main() int {
+    $body
+}
+SRC
+  (
+    cd "$ROOT"
+    cargo run -q -p wasmc -- compile go "$source" -o "$output" >/dev/null
+  )
+  actual="$(node -e "const fs=require('fs'); WebAssembly.instantiate(fs.readFileSync('$output.wasm'), {}).then(({instance})=>console.log(instance.exports.run()))")"
+  if [ "$actual" != "$expected" ]; then
+    echo "Go local smoke case failed: expected $expected, got $actual for $body" >&2
+    exit 1
+  fi
+  index=$((index + 1))
+done
+
+echo "ran BSD-licensed upstream Go divisor smoke cases from golang/go ${GO_COMMIT}, verified upstream variable/assignment markers, plus ${#local_cases[@]} local Go smoke cases"

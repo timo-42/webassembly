@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use language_core::{
     CompileOutput, Diagnostic, LanguageDocs, LanguageExample, LanguageFeature, LanguageInfo,
     LanguageLimitation, LanguageRuntimeContract, LimitationCategory, LimitationStatus,
@@ -8,6 +10,7 @@ use language_core::{
 enum TokenKind {
     Package,
     Func,
+    Var,
     Return,
     Ident(String),
     Number(i32),
@@ -19,6 +22,9 @@ enum TokenKind {
     Minus,
     Star,
     Slash,
+    Colon,
+    Equals,
+    Define,
     Semicolon,
 }
 
@@ -51,23 +57,23 @@ pub fn examples() -> Vec<LanguageExample> {
             expected_stdout: "42".to_owned(),
         },
         LanguageExample {
-            id: "run-comments".to_owned(),
-            title: "Run with comments".to_owned(),
-            description: "Uses Go comments and integer operator precedence in a run function."
+            id: "locals-and-assignment".to_owned(),
+            title: "Locals and assignment".to_owned(),
+            description: "Uses Go comments, short declarations, assignment, and identifier expressions."
                 .to_owned(),
-            source: "package main\n\n/* Go v1 keeps the surface tiny. */\nfunc run() int {\n    // unary plus and parentheses are accepted.\n    return +(5 + 6*7)\n}\n"
+            source: "package main\n\nfunc run() int {\n    // Go v2 supports straight-line integer locals.\n    value := 40\n    value = value + 2\n    return value\n}\n"
                 .to_owned(),
             stdin: String::new(),
-            expected_stdout: "47".to_owned(),
+            expected_stdout: "42".to_owned(),
         },
     ]
 }
 
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
-        summary: "A first-pass Go-to-WebAssembly compiler for one package and one i32-returning function."
+        summary: "A compact Go-to-WebAssembly compiler for one package and one i32-returning function."
             .to_owned(),
-        description: "Compiles a deliberately small Go subset directly into a WebAssembly binary. The first slice accepts package main and a single func main() int or func run() int body with one return expression."
+        description: "Compiles a deliberately small Go subset directly into a WebAssembly binary. The current slice accepts package main, a single func main() int or func run() int, straight-line integer locals and assignments, and one final return expression."
             .to_owned(),
         features: vec![
             LanguageFeature {
@@ -76,7 +82,11 @@ fn language_docs() -> LanguageDocs {
             },
             LanguageFeature {
                 title: "Integer expressions".to_owned(),
-                description: "Supports decimal i32 literals, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
+                description: "Supports decimal i32 literals, local identifiers, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Straight-line locals".to_owned(),
+                description: "Supports var x int = expr, x := expr, and x = expr statements before the final return.".to_owned(),
             },
             LanguageFeature {
                 title: "Go comments".to_owned(),
@@ -90,13 +100,13 @@ fn language_docs() -> LanguageDocs {
                 title: "One package and one function".to_owned(),
                 description: "Only package main with one main or run function returning int is accepted.".to_owned(),
                 full_language_behavior: "Go supports imports, declarations, statements, multiple files per package, packages, methods, interfaces, generics, goroutines, defer, and more.".to_owned(),
-                workaround: "Keep examples to one package main file with one return statement until later Go passes add locals and statements.".to_owned(),
+                workaround: "Keep examples to one package main file with straight-line local statements and one final return until later Go passes add control flow and more declarations.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
                 status: LimitationStatus::Partial,
                 title: "Only int-shaped i32 arithmetic".to_owned(),
-                description: "All expression values are compiled as WebAssembly i32 operations.".to_owned(),
+                description: "All locals and expression values are compiled as WebAssembly i32 operations.".to_owned(),
                 full_language_behavior: "Go has target-dependent int width, untyped constants, additional numeric types, conversions, overflow rules, and full static typing.".to_owned(),
                 workaround: "Use small integer examples that fit signed 32-bit arithmetic.".to_owned(),
             },
@@ -125,7 +135,28 @@ fn language_docs() -> LanguageDocs {
 
 pub fn compile(source: &str) -> Result<CompileOutput, Vec<Diagnostic>> {
     let parsed = parse(source)?;
-    let c_source = format!("int main(void) {{ return {}; }}", parsed.c_expr);
+    let mut c_source = "int main(void) {".to_owned();
+    for statement in &parsed.body {
+        match statement {
+            BodyStmt::Decl(declaration) => {
+                c_source.push_str(" int ");
+                c_source.push_str(&declaration.c_name);
+                c_source.push_str(" = ");
+                c_source.push_str(&declaration.c_expr);
+                c_source.push(';');
+            }
+            BodyStmt::Assign(assignment) => {
+                c_source.push(' ');
+                c_source.push_str(&assignment.c_name);
+                c_source.push_str(" = ");
+                c_source.push_str(&assignment.c_expr);
+                c_source.push(';');
+            }
+        }
+    }
+    c_source.push_str(" return ");
+    c_source.push_str(&parsed.result.c_expr);
+    c_source.push_str("; }");
     cmini::compile(&c_source)
 }
 
@@ -138,10 +169,37 @@ pub fn lint(source: &str) -> Vec<Diagnostic> {
 
 pub fn format(source: &str) -> String {
     match parse(source) {
-        Ok(parsed) => format!(
-            "package main\n\nfunc {}() int {{\n    return {}\n}}\n",
-            parsed.function_name, parsed.go_expr
-        ),
+        Ok(parsed) => {
+            let mut output = format!("package main\n\nfunc {}() int {{\n", parsed.function_name);
+            for statement in &parsed.body {
+                match statement {
+                    BodyStmt::Decl(declaration) => {
+                        output.push_str("    ");
+                        if declaration.is_short {
+                            output.push_str(&declaration.go_name);
+                            output.push_str(" := ");
+                        } else {
+                            output.push_str("var ");
+                            output.push_str(&declaration.go_name);
+                            output.push_str(" int = ");
+                        }
+                        output.push_str(&declaration.go_expr);
+                        output.push('\n');
+                    }
+                    BodyStmt::Assign(assignment) => {
+                        output.push_str("    ");
+                        output.push_str(&assignment.go_name);
+                        output.push_str(" = ");
+                        output.push_str(&assignment.go_expr);
+                        output.push('\n');
+                    }
+                }
+            }
+            output.push_str("    return ");
+            output.push_str(&parsed.result.go_expr);
+            output.push_str("\n}\n");
+            output
+        }
         Err(_) => source.trim().to_owned() + "\n",
     }
 }
@@ -149,13 +207,51 @@ pub fn format(source: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ParsedFunction {
     function_name: String,
+    body: Vec<BodyStmt>,
+    result: ReturnStmt,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum BodyStmt {
+    Decl(DeclStmt),
+    Assign(AssignStmt),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DeclStmt {
+    go_name: String,
+    c_name: String,
+    is_short: bool,
     go_expr: String,
     c_expr: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AssignStmt {
+    go_name: String,
+    c_name: String,
+    go_expr: String,
+    c_expr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReturnStmt {
+    go_expr: String,
+    c_expr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LocalInfo {
+    c_name: String,
+}
+
 fn parse(source: &str) -> Result<ParsedFunction, Vec<Diagnostic>> {
     let tokens = tokenize(source)?;
-    let mut parser = Parser { tokens, index: 0 };
+    let mut parser = Parser {
+        tokens,
+        index: 0,
+        locals: BTreeMap::new(),
+    };
     let parsed = parser.parse_file()?;
     if let Some(token) = parser.peek() {
         return Err(vec![Diagnostic::error(
@@ -172,6 +268,9 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
 
     while let Some((offset, ch)) = chars.next() {
         if ch.is_whitespace() {
+            if ch == '\n' {
+                insert_semicolon_if_needed(&mut tokens, offset);
+            }
             continue;
         }
 
@@ -180,6 +279,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                 chars.next();
                 for (_, comment_ch) in chars.by_ref() {
                     if comment_ch == '\n' {
+                        insert_semicolon_if_needed(&mut tokens, offset);
                         break;
                     }
                 }
@@ -217,6 +317,22 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             '-' => TokenKind::Minus,
             '*' => TokenKind::Star,
             '/' => TokenKind::Slash,
+            ':' => {
+                if let Some((_, '=')) = chars.peek().copied() {
+                    chars.next();
+                    tokens.push(Token {
+                        kind: TokenKind::Define,
+                        span: Span {
+                            start,
+                            end: start + 2,
+                        },
+                        text: ":=".to_owned(),
+                    });
+                    continue;
+                }
+                TokenKind::Colon
+            }
+            '=' => TokenKind::Equals,
             ';' => TokenKind::Semicolon,
             '0'..='9' => {
                 let mut end = offset + ch.len_utf8();
@@ -254,6 +370,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                 let kind = match text {
                     "package" => TokenKind::Package,
                     "func" => TokenKind::Func,
+                    "var" => TokenKind::Var,
                     "return" => TokenKind::Return,
                     _ => TokenKind::Ident(text.to_owned()),
                 };
@@ -285,30 +402,149 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
     Ok(tokens)
 }
 
+fn insert_semicolon_if_needed(tokens: &mut Vec<Token>, offset: usize) {
+    let should_insert = tokens.last().is_some_and(|token| {
+        matches!(
+            token.kind,
+            TokenKind::Ident(_) | TokenKind::Number(_) | TokenKind::RParen | TokenKind::RBrace
+        )
+    });
+    if should_insert {
+        tokens.push(Token {
+            kind: TokenKind::Semicolon,
+            span: Span {
+                start: offset,
+                end: offset,
+            },
+            text: ";".to_owned(),
+        });
+    }
+}
+
 struct Parser {
     tokens: Vec<Token>,
     index: usize,
+    locals: BTreeMap<String, LocalInfo>,
 }
 
 impl Parser {
     fn parse_file(&mut self) -> Result<ParsedFunction, Vec<Diagnostic>> {
         self.expect(TokenKind::Package, "expected package declaration")?;
         self.expect_ident("main", "expected 'main' package")?;
+        self.skip_semicolons();
         self.expect(TokenKind::Func, "expected func declaration")?;
         let function_name = self.expect_entry_ident()?;
         self.expect(TokenKind::LParen, "expected '(' after function name")?;
         self.expect(TokenKind::RParen, "expected ')' after function parameters")?;
         self.expect_int_type()?;
         self.expect(TokenKind::LBrace, "expected '{' before function body")?;
-        self.expect(TokenKind::Return, "expected return statement")?;
-        let expr_tokens = self.collect_expr_tokens()?;
-        self.matches(&TokenKind::Semicolon);
+
+        let mut body = Vec::new();
+        let result = loop {
+            self.skip_semicolons();
+            if self.peek_kind_is(&TokenKind::RBrace) {
+                return Err(vec![Diagnostic::error(
+                    "expected return statement",
+                    self.current_span(),
+                )]);
+            }
+            if self.peek_kind_is(&TokenKind::Var) {
+                body.push(BodyStmt::Decl(self.parse_var_declaration()?));
+                continue;
+            }
+            if self.peek_short_declaration_start() {
+                body.push(BodyStmt::Decl(self.parse_short_declaration()?));
+                continue;
+            }
+            if self.peek_assignment_start() {
+                body.push(BodyStmt::Assign(self.parse_assignment()?));
+                continue;
+            }
+            self.expect(TokenKind::Return, "expected return statement")?;
+            let expr_tokens = self.collect_expr_tokens()?;
+            self.matches(&TokenKind::Semicolon);
+            break ReturnStmt {
+                go_expr: format_go_expr(&expr_tokens),
+                c_expr: translate_expr_to_c(&expr_tokens, &self.locals)?,
+            };
+        };
+
+        self.skip_semicolons();
         self.expect(TokenKind::RBrace, "expected '}' after function body")?;
+        self.skip_semicolons();
 
         Ok(ParsedFunction {
             function_name,
+            body,
+            result,
+        })
+    }
+
+    fn parse_var_declaration(&mut self) -> Result<DeclStmt, Vec<Diagnostic>> {
+        self.expect(TokenKind::Var, "expected var declaration")?;
+        let (go_name, name_span) = self.expect_local_ident("expected local name after var")?;
+        if self.locals.contains_key(&go_name) {
+            return Err(vec![Diagnostic::error(
+                format!("duplicate Go local '{go_name}'"),
+                Some(name_span),
+            )]);
+        }
+        self.expect_int_type()?;
+        self.expect(TokenKind::Equals, "expected '=' in var declaration")?;
+        let expr_tokens = self.collect_expr_tokens()?;
+        self.expect_statement_end("expected statement terminator after var declaration")?;
+        self.finish_declaration(go_name, false, expr_tokens)
+    }
+
+    fn parse_short_declaration(&mut self) -> Result<DeclStmt, Vec<Diagnostic>> {
+        let (go_name, name_span) = self.expect_local_ident("expected short declaration target")?;
+        if self.locals.contains_key(&go_name) {
+            return Err(vec![Diagnostic::error(
+                format!("duplicate Go local '{go_name}'"),
+                Some(name_span),
+            )]);
+        }
+        self.expect(TokenKind::Define, "expected ':=' in short declaration")?;
+        let expr_tokens = self.collect_expr_tokens()?;
+        self.expect_statement_end("expected statement terminator after short declaration")?;
+        self.finish_declaration(go_name, true, expr_tokens)
+    }
+
+    fn finish_declaration(
+        &mut self,
+        go_name: String,
+        is_short: bool,
+        expr_tokens: Vec<Token>,
+    ) -> Result<DeclStmt, Vec<Diagnostic>> {
+        let c_name = format!("g{}", self.locals.len());
+        let declaration = DeclStmt {
+            go_name: go_name.clone(),
+            c_name: c_name.clone(),
+            is_short,
             go_expr: format_go_expr(&expr_tokens),
-            c_expr: translate_expr_to_c(&expr_tokens)?,
+            c_expr: translate_expr_to_c(&expr_tokens, &self.locals)?,
+        };
+        self.locals.insert(go_name, LocalInfo { c_name });
+        Ok(declaration)
+    }
+
+    fn parse_assignment(&mut self) -> Result<AssignStmt, Vec<Diagnostic>> {
+        let (go_name, name_span) = self.expect_local_ident("expected assignment target")?;
+        let Some(local) = self.locals.get(&go_name).cloned() else {
+            return Err(vec![Diagnostic::error(
+                format!("assignment to undeclared Go local '{go_name}'"),
+                Some(name_span),
+            )]);
+        };
+        self.expect(TokenKind::Equals, "expected '=' in assignment")?;
+        let expr_tokens = self.collect_expr_tokens()?;
+        self.expect_statement_end("expected statement terminator after assignment")?;
+
+        Ok(AssignStmt {
+            go_name,
+            c_name: local.c_name,
+            go_expr: format_go_expr(&expr_tokens),
+            c_expr: translate_expr_to_c(&expr_tokens, &self.locals)?,
         })
     }
 
@@ -355,7 +591,7 @@ impl Parser {
                 }) = self.peek()
                 {
                     return Err(vec![Diagnostic::error(
-                        "function parameters are not supported in Go v1",
+                        "function parameters are not supported in this Go subset",
                         Some(span.clone()),
                     )]);
                 }
@@ -370,6 +606,18 @@ impl Parser {
                 "expected int return type",
                 self.previous_span(),
             )]),
+        }
+    }
+
+    fn expect_local_ident(&mut self, message: &str) -> Result<(String, Span), Vec<Diagnostic>> {
+        match self.advance() {
+            Some(Token {
+                kind: TokenKind::Ident(value),
+                span,
+                ..
+            }) => Ok((value, span)),
+            Some(token) => Err(vec![Diagnostic::error(message, Some(token.span))]),
+            None => Err(vec![Diagnostic::error(message, self.previous_span())]),
         }
     }
 
@@ -415,6 +663,54 @@ impl Parser {
         } else {
             false
         }
+    }
+
+    fn expect_statement_end(&mut self, message: &str) -> Result<(), Vec<Diagnostic>> {
+        if self.matches(&TokenKind::Semicolon) || self.peek_kind_is(&TokenKind::RBrace) {
+            Ok(())
+        } else {
+            Err(vec![Diagnostic::error(message, self.current_span())])
+        }
+    }
+
+    fn skip_semicolons(&mut self) {
+        while self.matches(&TokenKind::Semicolon) {}
+    }
+
+    fn peek_kind_is(&self, kind: &TokenKind) -> bool {
+        self.peek().is_some_and(|token| token.kind == *kind)
+    }
+
+    fn peek_short_declaration_start(&self) -> bool {
+        matches!(
+            (self.tokens.get(self.index), self.tokens.get(self.index + 1)),
+            (
+                Some(Token {
+                    kind: TokenKind::Ident(_),
+                    ..
+                }),
+                Some(Token {
+                    kind: TokenKind::Define,
+                    ..
+                })
+            )
+        )
+    }
+
+    fn peek_assignment_start(&self) -> bool {
+        matches!(
+            (self.tokens.get(self.index), self.tokens.get(self.index + 1)),
+            (
+                Some(Token {
+                    kind: TokenKind::Ident(_),
+                    ..
+                }),
+                Some(Token {
+                    kind: TokenKind::Equals,
+                    ..
+                })
+            )
+        )
     }
 
     fn advance(&mut self) -> Option<Token> {
@@ -491,12 +787,15 @@ fn format_go_expr(tokens: &[Token]) -> String {
     output.trim().to_owned()
 }
 
-fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
-    validate_expr_syntax(tokens, "Go")?;
+fn translate_expr_to_c(
+    tokens: &[Token],
+    locals: &BTreeMap<String, LocalInfo>,
+) -> Result<String, Vec<Diagnostic>> {
+    validate_expr_syntax(tokens, "Go", locals)?;
     let mut output = String::new();
 
     for token in tokens {
-        match token.kind {
+        match &token.kind {
             TokenKind::Number(_) => output.push_str(&token.text),
             TokenKind::LParen => output.push('('),
             TokenKind::RParen => output.push(')'),
@@ -504,9 +803,13 @@ fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
             TokenKind::Minus => output.push('-'),
             TokenKind::Star => output.push('*'),
             TokenKind::Slash => output.push('/'),
+            TokenKind::Ident(value) => {
+                let local = locals.get(value).expect("validated identifier");
+                output.push_str(&local.c_name);
+            }
             _ => {
                 return Err(vec![Diagnostic::error(
-                    "unsupported token in Go v1 expression",
+                    "unsupported token in Go expression",
                     Some(token.span.clone()),
                 )]);
             }
@@ -516,25 +819,37 @@ fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
     Ok(output)
 }
 
-fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diagnostic>> {
+fn validate_expr_syntax(
+    tokens: &[Token],
+    language: &str,
+    locals: &BTreeMap<String, LocalInfo>,
+) -> Result<(), Vec<Diagnostic>> {
     let mut expect_operand = true;
     let mut depth = 0usize;
 
     for token in tokens {
-        match token.kind {
-            TokenKind::Number(_) => {
+        match &token.kind {
+            TokenKind::Number(_) | TokenKind::Ident(_) => {
                 if !expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected operator before value in {language} v1 expression"),
+                        format!("expected operator before value in {language} expression"),
                         Some(token.span.clone()),
                     )]);
+                }
+                if let TokenKind::Ident(value) = &token.kind {
+                    if !locals.contains_key(value) {
+                        return Err(vec![Diagnostic::error(
+                            format!("use of undeclared Go local '{value}'"),
+                            Some(token.span.clone()),
+                        )]);
+                    }
                 }
                 expect_operand = false;
             }
             TokenKind::LParen => {
                 if !expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected operator before '(' in {language} v1 expression"),
+                        format!("expected operator before '(' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -543,13 +858,13 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             TokenKind::RParen => {
                 if expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected value before ')' in {language} v1 expression"),
+                        format!("expected value before ')' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
                 if depth == 0 {
                     return Err(vec![Diagnostic::error(
-                        format!("unmatched ')' in {language} v1 expression"),
+                        format!("unmatched ')' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -560,7 +875,7 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             TokenKind::Plus | TokenKind::Minus | TokenKind::Star | TokenKind::Slash => {
                 if expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected value before operator in {language} v1 expression"),
+                        format!("expected value before operator in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -572,14 +887,14 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
 
     if depth > 0 {
         return Err(vec![Diagnostic::error(
-            format!("unclosed '(' in {language} v1 expression"),
+            format!("unclosed '(' in {language} expression"),
             tokens.last().map(|token| token.span.clone()),
         )]);
     }
 
     if expect_operand {
         return Err(vec![Diagnostic::error(
-            format!("expected value after operator in {language} v1 expression"),
+            format!("expected value after operator in {language} expression"),
             tokens.last().map(|token| token.span.clone()),
         )]);
     }
@@ -613,6 +928,24 @@ mod tests {
     }
 
     #[test]
+    fn accepts_var_declarations_assignments_and_identifiers() {
+        let output = compile(
+            "package main\n\nfunc main() int {\n    var x int = 40\n    var y int = 2\n    x = x + y\n    return x\n}\n",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.wasm_bytes > 0);
+    }
+
+    #[test]
+    fn accepts_short_declarations_and_preserves_statement_order() {
+        compile("package main\n\nfunc main() int {\n    x := 1\n    x = 2\n    y := x\n    return y\n}\n")
+            .expect("compile");
+    }
+
+    #[test]
     fn rejects_non_main_package() {
         let diagnostics = lint("package tools\n\nfunc main() int { return 1 }\n");
         assert_eq!(diagnostics.len(), 1);
@@ -629,10 +962,47 @@ mod tests {
     }
 
     #[test]
+    fn rejects_use_before_declaration() {
+        let diagnostics = lint("package main\n\nfunc main() int { x := y + 1; return x }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_duplicate_local_declaration() {
+        let diagnostics =
+            lint("package main\n\nfunc main() int { x := 1; var x int = 2; return x }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("duplicate"));
+    }
+
+    #[test]
+    fn rejects_assignment_to_undeclared_local() {
+        let diagnostics = lint("package main\n\nfunc main() int { x = 2; return x }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_statement_after_return() {
+        let diagnostics = lint("package main\n\nfunc main() int { return 1; x := 2; return x }\n");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("}"));
+    }
+
+    #[test]
     fn formats_supported_programs() {
         assert_eq!(
             format("package main\nfunc run() int{return 5+6*7}\n"),
             "package main\n\nfunc run() int {\n    return 5 + 6 * 7\n}\n"
+        );
+        assert_eq!(
+            format("package main\nfunc main() int{x:=1;x=2;var y int=x;return y}\n"),
+            "package main\n\nfunc main() int {\n    x := 1\n    x = 2\n    var y int = x\n    return y\n}\n"
         );
     }
 

@@ -384,7 +384,7 @@ mod tests {
         let source = dir.join("answer.go");
         fs::write(
             &source,
-            "package main\n\nfunc run() int {\n    // Go comments are supported.\n    return 42\n}\n",
+            "package main\n\nfunc run() int {\n    // Go comments are supported.\n    value := 40\n    value = value + 2\n    return value\n}\n",
         )
         .expect("write source");
 
