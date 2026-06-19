@@ -8,7 +8,7 @@ browser without a backend service.
 ## Current Milestone
 
 The current languages are Brainfuck, Tiny BASIC, a second-pass C subset, a
-second-pass C++ subset, a first-pass Delphi/Object Pascal subset, a first-pass
+second-pass C++ subset, a second-pass Delphi/Object Pascal subset, a first-pass
 Rust subset, a first-pass Go subset, a first-pass Swift subset, a first-pass
 Ada subset, a first-pass Fortran subset, a first-pass Assembly subset, and a
 first-pass Objective-C subset.
@@ -364,24 +364,28 @@ flow, includes, macros, `iostream`, or the standard library.
 
 ## Delphi/Object Pascal
 
-Delphi/Object Pascal v1 supports a deliberately small program subset:
+Delphi/Object Pascal v2 supports a deliberately small program subset:
 
 - optional `program Name;`
+- optional `var` declarations with one `name: Integer;` per line
 - `begin ... end.`
-- exactly one `Halt(expr);` or `Exit(expr);` statement
+- `name := expr;` assignments to declared variables
+- a final `Halt(expr);` or `Exit(expr);` statement
+- variable references in expressions
 - signed 32-bit decimal integer literals
 - parentheses, unary `+` and `-`, binary `+`, `-`, `*`, and integer `div`
 - `{ ... }`, `(* ... *)`, and `//` comments
-- case-insensitive keywords
+- case-insensitive keywords and identifiers
 
 Generated Delphi/Object Pascal modules export:
 
 - `run() -> i32`
 
-The JavaScript adapter returns `{ exitCode }` from `run()`. This first slice
-does not support `uses`, units, variables, procedures, functions, strings,
-records, classes, properties, exceptions, generics, WriteLn, the Delphi RTL, or
-Free Pascal compatibility modes.
+The JavaScript adapter returns `{ exitCode }` from `run()`. This slice is still
+straight-line only; it does not support `uses`, units, comma declarations,
+initialized declarations, procedures, functions, strings, records, classes,
+properties, exceptions, generics, WriteLn, the Delphi RTL, or Free Pascal
+compatibility modes.
 
 ## Rust
 

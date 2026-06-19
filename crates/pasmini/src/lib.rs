@@ -3,20 +3,25 @@ use language_core::{
     LanguageLimitation, LanguageRuntimeContract, LimitationCategory, LimitationStatus,
     RuntimeExport, Span,
 };
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TokenKind {
     Program,
+    Var,
     Begin,
     End,
     Halt,
     Exit,
+    Integer,
     Div,
     Ident(String),
     Number(i32),
     LParen,
     RParen,
     Semicolon,
+    Colon,
+    Assign,
     Dot,
     Plus,
     Minus,
@@ -52,50 +57,54 @@ pub fn examples() -> Vec<LanguageExample> {
             expected_stdout: "42".to_owned(),
         },
         LanguageExample {
-            id: "integer-arithmetic".to_owned(),
-            title: "Integer arithmetic".to_owned(),
-            description: "Uses Pascal integer division and expression precedence.".to_owned(),
-            source: "begin\n  Halt(6 * (7 + 1) div 2);\nend.\n".to_owned(),
+            id: "variables".to_owned(),
+            title: "Variables and assignment".to_owned(),
+            description: "Uses integer variables, assignment, comments, and Pascal div.".to_owned(),
+            source: "program Answer;\nvar\n  x: Integer;\n  y: Integer;\nbegin\n  // variables are i32 values in v2.\n  x := 40;\n  y := 4 div 2;\n  Halt(x + y);\nend.\n".to_owned(),
             stdin: String::new(),
-            expected_stdout: "24".to_owned(),
+            expected_stdout: "42".to_owned(),
         },
     ]
 }
 
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
-        summary: "A first-pass Delphi/Object Pascal-to-WebAssembly compiler for tiny Halt programs."
+        summary: "A compact Delphi/Object Pascal-to-WebAssembly compiler for tiny integer programs."
             .to_owned(),
-        description: "Compiles a deliberately small Object Pascal subset directly into a WebAssembly binary. The first slice accepts an optional program header, a begin/end program body, and one Halt or Exit statement with a signed 32-bit integer expression."
+        description: "Compiles a deliberately small Object Pascal subset directly into a WebAssembly binary. The current slice accepts an optional program header, optional integer variable declarations, straight-line assignments, and a final Halt or Exit statement with a signed 32-bit integer expression."
             .to_owned(),
         features: vec![
             LanguageFeature {
                 title: "Program block".to_owned(),
-                description: "Accepts optional program Name; followed by begin ... end.".to_owned(),
+                description: "Accepts optional program Name; followed by optional var declarations and begin ... end.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Integer variables".to_owned(),
+                description: "Supports var declarations like x: Integer; plus x := expr; assignments before the final exit statement.".to_owned(),
             },
             LanguageFeature {
                 title: "Exit-code statement".to_owned(),
-                description: "Supports Halt(expr) and Exit(expr) as the single statement in the program body.".to_owned(),
+                description: "Supports Halt(expr) and Exit(expr) as the final statement in the program body.".to_owned(),
             },
             LanguageFeature {
                 title: "Integer expressions".to_owned(),
-                description: "Supports decimal i32 literals, parentheses, unary plus/minus, + - *, and Pascal div.".to_owned(),
+                description: "Supports decimal i32 literals, variables, parentheses, unary plus/minus, + - *, and Pascal div.".to_owned(),
             },
         ],
         limitations: vec![
             LanguageLimitation {
                 category: LimitationCategory::Syntax,
                 status: LimitationStatus::Partial,
-                title: "Single Halt or Exit statement".to_owned(),
-                description: "The program body must contain exactly one Halt(expr) or Exit(expr) statement.".to_owned(),
+                title: "Straight-line program only".to_owned(),
+                description: "The program body supports assignments followed by one final Halt(expr) or Exit(expr) statement.".to_owned(),
                 full_language_behavior: "Delphi/Object Pascal supports declarations, units, uses clauses, variables, routines, classes, properties, exceptions, generics, and many statement forms.".to_owned(),
-                workaround: "Keep examples to one return-value expression until later Object Pascal passes add declarations and statements.".to_owned(),
+                workaround: "Keep examples to integer variables and straight-line assignments until later Object Pascal passes add broader statements and routines.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
                 status: LimitationStatus::Partial,
                 title: "Only signed 32-bit integer expressions".to_owned(),
-                description: "All expression values are compiled as WebAssembly i32 operations. The / operator is rejected because Pascal uses it for real division.".to_owned(),
+                description: "All variables and expression values are compiled as WebAssembly i32 operations. The / operator is rejected because Pascal uses it for real division.".to_owned(),
                 full_language_behavior: "Object Pascal has integer, real, string, set, array, record, class, pointer, procedural, and generic types with dialect-specific details.".to_owned(),
                 workaround: "Use div for integer division and keep values within signed 32-bit arithmetic.".to_owned(),
             },
@@ -103,7 +112,7 @@ fn language_docs() -> LanguageDocs {
                 category: LimitationCategory::StandardLibrary,
                 status: LimitationStatus::Unsupported,
                 title: "No RTL or units".to_owned(),
-                description: "uses clauses, WriteLn, SysUtils, Delphi RTL behavior, and Free Pascal compatibility modes are not implemented yet.".to_owned(),
+                description: "uses clauses, typed constants, WriteLn, SysUtils, Delphi RTL behavior, and Free Pascal compatibility modes are not implemented yet.".to_owned(),
                 full_language_behavior: "Real Delphi/Object Pascal programs rely on compiler modes, units, initialization/finalization, and runtime libraries.".to_owned(),
                 workaround: "Use pure Halt or Exit examples for now.".to_owned(),
             },
@@ -124,7 +133,14 @@ fn language_docs() -> LanguageDocs {
 
 pub fn compile(source: &str) -> Result<CompileOutput, Vec<Diagnostic>> {
     let parsed = parse(source)?;
-    let c_source = format!("int main(void) {{ return {}; }}", parsed.c_expr);
+    let mut c_source = String::from("int main(void) {");
+    for declaration in &parsed.declarations {
+        c_source.push_str(&format!(" int {} = 0;", declaration.c_name));
+    }
+    for assignment in &parsed.assignments {
+        c_source.push_str(&format!(" {} = {};", assignment.c_name, assignment.c_expr));
+    }
+    c_source.push_str(&format!(" return {}; }}", parsed.result.c_expr));
     cmini::compile(&c_source)
 }
 
@@ -142,7 +158,30 @@ pub fn format(source: &str) -> String {
                 .program_name
                 .map(|name| format!("program {name};\n"))
                 .unwrap_or_default();
-            format!("{header}begin\n  Halt({});\nend.\n", parsed.pascal_expr)
+            let declarations = if parsed.declarations.is_empty() {
+                String::new()
+            } else {
+                let mut output = String::from("var\n");
+                for declaration in &parsed.declarations {
+                    output.push_str(&format!("  {}: Integer;\n", declaration.pascal_name));
+                }
+                output
+            };
+            let mut statements = String::new();
+            for assignment in &parsed.assignments {
+                statements.push_str(&format!(
+                    "  {} := {};\n",
+                    assignment.pascal_name, assignment.pascal_expr
+                ));
+            }
+            let exit_name = match parsed.result.kind {
+                ExitKind::Halt => "Halt",
+                ExitKind::Exit => "Exit",
+            };
+            format!(
+                "{header}{declarations}begin\n{statements}  {exit_name}({});\nend.\n",
+                parsed.result.pascal_expr
+            )
         }
         Err(_) => source.trim().to_owned() + "\n",
     }
@@ -151,13 +190,47 @@ pub fn format(source: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ParsedProgram {
     program_name: Option<String>,
+    declarations: Vec<VarDecl>,
+    assignments: Vec<AssignStmt>,
+    result: ExitStmt,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct VarDecl {
+    pascal_name: String,
+    canonical_name: String,
+    c_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AssignStmt {
+    pascal_name: String,
+    c_name: String,
     pascal_expr: String,
     c_expr: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ExitStmt {
+    kind: ExitKind,
+    pascal_expr: String,
+    c_expr: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExitKind {
+    Halt,
+    Exit,
+}
+
 fn parse(source: &str) -> Result<ParsedProgram, Vec<Diagnostic>> {
     let tokens = tokenize(source)?;
-    let mut parser = Parser { tokens, index: 0 };
+    let mut parser = Parser {
+        tokens,
+        index: 0,
+        variables: BTreeMap::new(),
+        declared: BTreeSet::new(),
+    };
     let parsed = parser.parse_program()?;
     if let Some(token) = parser.peek() {
         return Err(vec![Diagnostic::error(
@@ -236,6 +309,19 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             '(' => TokenKind::LParen,
             ')' => TokenKind::RParen,
             ';' => TokenKind::Semicolon,
+            ':' if chars.peek().is_some_and(|(_, next)| *next == '=') => {
+                chars.next();
+                tokens.push(Token {
+                    kind: TokenKind::Assign,
+                    span: Span {
+                        start,
+                        end: start + 2,
+                    },
+                    text: ":=".to_owned(),
+                });
+                continue;
+            }
+            ':' => TokenKind::Colon,
             '.' => TokenKind::Dot,
             '+' => TokenKind::Plus,
             '-' => TokenKind::Minus,
@@ -276,10 +362,12 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                 let lower = text.to_ascii_lowercase();
                 let kind = match lower.as_str() {
                     "program" => TokenKind::Program,
+                    "var" => TokenKind::Var,
                     "begin" => TokenKind::Begin,
                     "end" => TokenKind::End,
                     "halt" => TokenKind::Halt,
                     "exit" => TokenKind::Exit,
+                    "integer" => TokenKind::Integer,
                     "div" => TokenKind::Div,
                     _ => TokenKind::Ident(text.to_owned()),
                 };
@@ -314,6 +402,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
 struct Parser {
     tokens: Vec<Token>,
     index: usize,
+    variables: BTreeMap<String, VarDecl>,
+    declared: BTreeSet<String>,
 }
 
 impl Parser {
@@ -326,8 +416,95 @@ impl Parser {
             None
         };
 
+        let declarations = if self.matches(&TokenKind::Var) {
+            self.parse_var_declarations()?
+        } else {
+            Vec::new()
+        };
+
         self.expect(TokenKind::Begin, "expected begin before program body")?;
-        self.expect_halt_like()?;
+        let mut assignments = Vec::new();
+        while !self.peek_is_halt_like() {
+            if self
+                .peek()
+                .is_some_and(|token| token.kind == TokenKind::End)
+            {
+                return Err(vec![Diagnostic::error(
+                    "expected final Halt(expr) or Exit(expr) before end",
+                    self.current_span(),
+                )]);
+            }
+            assignments.push(self.parse_assignment()?);
+        }
+        let result = self.parse_exit_statement()?;
+        self.expect(TokenKind::End, "expected end after program body")?;
+        self.expect(TokenKind::Dot, "expected '.' after final end")?;
+
+        Ok(ParsedProgram {
+            program_name,
+            declarations,
+            assignments,
+            result,
+        })
+    }
+
+    fn parse_var_declarations(&mut self) -> Result<Vec<VarDecl>, Vec<Diagnostic>> {
+        let mut declarations = Vec::new();
+        while !self
+            .peek()
+            .is_some_and(|token| token.kind == TokenKind::Begin)
+        {
+            let (pascal_name, span) =
+                self.expect_identifier_with_span("expected variable name in var section")?;
+            let canonical_name = canonical_identifier(&pascal_name);
+            if !self.declared.insert(canonical_name.clone()) {
+                return Err(vec![Diagnostic::error(
+                    format!("variable '{pascal_name}' is already declared"),
+                    Some(span),
+                )]);
+            }
+            self.expect(TokenKind::Colon, "expected ':' after variable name")?;
+            self.expect(
+                TokenKind::Integer,
+                "expected Integer type in var declaration",
+            )?;
+            self.expect(TokenKind::Semicolon, "expected ';' after var declaration")?;
+            let declaration = VarDecl {
+                pascal_name,
+                canonical_name: canonical_name.clone(),
+                c_name: format!("p{}", declarations.len()),
+            };
+            self.variables.insert(canonical_name, declaration.clone());
+            declarations.push(declaration);
+        }
+        Ok(declarations)
+    }
+
+    fn parse_assignment(&mut self) -> Result<AssignStmt, Vec<Diagnostic>> {
+        let (pascal_name, span) =
+            self.expect_identifier_with_span("expected assignment statement")?;
+        let canonical_name = canonical_identifier(&pascal_name);
+        let Some(declaration) = self.variables.get(&canonical_name).cloned() else {
+            return Err(vec![Diagnostic::error(
+                format!("assignment to undeclared variable '{pascal_name}'"),
+                Some(span),
+            )]);
+        };
+        self.expect(TokenKind::Assign, "expected ':=' in assignment")?;
+        let expr_tokens = self.collect_expr_until_semicolon()?;
+        self.expect(TokenKind::Semicolon, "expected ';' after assignment")?;
+        let pascal_expr = format_pascal_expr(&expr_tokens);
+        let c_expr = translate_expr_to_c(&expr_tokens, &self.variables)?;
+        Ok(AssignStmt {
+            pascal_name: declaration.pascal_name,
+            c_name: declaration.c_name,
+            pascal_expr,
+            c_expr,
+        })
+    }
+
+    fn parse_exit_statement(&mut self) -> Result<ExitStmt, Vec<Diagnostic>> {
+        let kind = self.expect_halt_like()?;
         self.expect(TokenKind::LParen, "expected '(' after Halt or Exit")?;
         let expr_tokens = self.collect_expr_tokens()?;
         self.expect(
@@ -335,17 +512,44 @@ impl Parser {
             "expected ')' after Halt or Exit expression",
         )?;
         self.matches(&TokenKind::Semicolon);
-        self.expect(TokenKind::End, "expected end after program body")?;
-        self.expect(TokenKind::Dot, "expected '.' after final end")?;
 
         let pascal_expr = format_pascal_expr(&expr_tokens);
-        let c_expr = translate_expr_to_c(&expr_tokens)?;
+        let c_expr = translate_expr_to_c(&expr_tokens, &self.variables)?;
 
-        Ok(ParsedProgram {
-            program_name,
+        Ok(ExitStmt {
+            kind,
             pascal_expr,
             c_expr,
         })
+    }
+
+    fn collect_expr_until_semicolon(&mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
+        let mut depth = 0usize;
+        let mut expr_tokens = Vec::new();
+
+        while let Some(token) = self.peek() {
+            match token.kind {
+                TokenKind::Semicolon if depth == 0 => break,
+                TokenKind::LParen => {
+                    depth += 1;
+                    expr_tokens.push(self.advance().expect("peeked token"));
+                }
+                TokenKind::RParen => {
+                    depth = depth.saturating_sub(1);
+                    expr_tokens.push(self.advance().expect("peeked token"));
+                }
+                _ => expr_tokens.push(self.advance().expect("peeked token")),
+            }
+        }
+
+        if expr_tokens.is_empty() {
+            return Err(vec![Diagnostic::error(
+                "expected expression in assignment",
+                self.current_span(),
+            )]);
+        }
+
+        Ok(expr_tokens)
     }
 
     fn collect_expr_tokens(&mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
@@ -377,9 +581,12 @@ impl Parser {
         Ok(expr_tokens)
     }
 
-    fn expect_halt_like(&mut self) -> Result<(), Vec<Diagnostic>> {
-        if self.matches(&TokenKind::Halt) || self.matches(&TokenKind::Exit) {
-            return Ok(());
+    fn expect_halt_like(&mut self) -> Result<ExitKind, Vec<Diagnostic>> {
+        if self.matches(&TokenKind::Halt) {
+            return Ok(ExitKind::Halt);
+        }
+        if self.matches(&TokenKind::Exit) {
+            return Ok(ExitKind::Exit);
         }
         Err(vec![Diagnostic::error(
             "expected Halt(expr) or Exit(expr) statement",
@@ -387,12 +594,26 @@ impl Parser {
         )])
     }
 
+    fn peek_is_halt_like(&self) -> bool {
+        self.peek()
+            .is_some_and(|token| token.kind == TokenKind::Halt || token.kind == TokenKind::Exit)
+    }
+
     fn expect_identifier(&mut self, message: &str) -> Result<String, Vec<Diagnostic>> {
+        self.expect_identifier_with_span(message)
+            .map(|(value, _)| value)
+    }
+
+    fn expect_identifier_with_span(
+        &mut self,
+        message: &str,
+    ) -> Result<(String, Span), Vec<Diagnostic>> {
         match self.advance() {
             Some(Token {
                 kind: TokenKind::Ident(value),
+                span,
                 ..
-            }) => Ok(value),
+            }) => Ok((value, span)),
             Some(token) => Err(vec![Diagnostic::error(message, Some(token.span))]),
             None => Err(vec![Diagnostic::error(message, self.previous_span())]),
         }
@@ -488,12 +709,15 @@ fn format_pascal_expr(tokens: &[Token]) -> String {
     output.trim().to_owned()
 }
 
-fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
-    validate_expr_syntax(tokens, "Object Pascal")?;
+fn translate_expr_to_c(
+    tokens: &[Token],
+    variables: &BTreeMap<String, VarDecl>,
+) -> Result<String, Vec<Diagnostic>> {
+    validate_expr_syntax(tokens, "Object Pascal", variables)?;
     let mut output = String::new();
 
     for token in tokens {
-        match token.kind {
+        match &token.kind {
             TokenKind::Number(_) => output.push_str(&token.text),
             TokenKind::LParen => output.push('('),
             TokenKind::RParen => output.push(')'),
@@ -501,9 +725,19 @@ fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
             TokenKind::Minus => output.push('-'),
             TokenKind::Star => output.push('*'),
             TokenKind::Div => output.push('/'),
+            TokenKind::Ident(name) => {
+                let canonical_name = canonical_identifier(name);
+                let Some(declaration) = variables.get(&canonical_name) else {
+                    return Err(vec![Diagnostic::error(
+                        format!("use of undeclared variable '{name}'"),
+                        Some(token.span.clone()),
+                    )]);
+                };
+                output.push_str(&declaration.c_name);
+            }
             _ => {
                 return Err(vec![Diagnostic::error(
-                    "unsupported token in Object Pascal v1 expression",
+                    "unsupported token in Object Pascal expression",
                     Some(token.span.clone()),
                 )]);
             }
@@ -513,25 +747,38 @@ fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
     Ok(output)
 }
 
-fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diagnostic>> {
+fn validate_expr_syntax(
+    tokens: &[Token],
+    language: &str,
+    variables: &BTreeMap<String, VarDecl>,
+) -> Result<(), Vec<Diagnostic>> {
     let mut expect_operand = true;
     let mut depth = 0usize;
 
     for token in tokens {
-        match token.kind {
-            TokenKind::Number(_) => {
+        match &token.kind {
+            TokenKind::Number(_) | TokenKind::Ident(_) => {
                 if !expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected operator before value in {language} v1 expression"),
+                        format!("expected operator before value in {language} expression"),
                         Some(token.span.clone()),
                     )]);
+                }
+                if let TokenKind::Ident(name) = &token.kind {
+                    let canonical_name = canonical_identifier(name);
+                    if !variables.contains_key(&canonical_name) {
+                        return Err(vec![Diagnostic::error(
+                            format!("use of undeclared variable '{name}'"),
+                            Some(token.span.clone()),
+                        )]);
+                    }
                 }
                 expect_operand = false;
             }
             TokenKind::LParen => {
                 if !expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected operator before '(' in {language} v1 expression"),
+                        format!("expected operator before '(' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -540,13 +787,13 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             TokenKind::RParen => {
                 if expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected value before ')' in {language} v1 expression"),
+                        format!("expected value before ')' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
                 if depth == 0 {
                     return Err(vec![Diagnostic::error(
-                        format!("unmatched ')' in {language} v1 expression"),
+                        format!("unmatched ')' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -557,7 +804,7 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             TokenKind::Plus | TokenKind::Minus | TokenKind::Star | TokenKind::Div => {
                 if expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected value before operator in {language} v1 expression"),
+                        format!("expected value before operator in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -569,19 +816,23 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
 
     if depth > 0 {
         return Err(vec![Diagnostic::error(
-            format!("unclosed '(' in {language} v1 expression"),
+            format!("unclosed '(' in {language} expression"),
             tokens.last().map(|token| token.span.clone()),
         )]);
     }
 
     if expect_operand {
         return Err(vec![Diagnostic::error(
-            format!("expected value after operator in {language} v1 expression"),
+            format!("expected value after operator in {language} expression"),
             tokens.last().map(|token| token.span.clone()),
         )]);
     }
 
     Ok(())
+}
+
+fn canonical_identifier(value: &str) -> String {
+    value.to_ascii_lowercase()
 }
 
 #[cfg(test)]
@@ -609,6 +860,55 @@ mod tests {
     }
 
     #[test]
+    fn accepts_variables_assignments_and_identifier_expressions() {
+        let output = compile(
+            "program Answer;\nvar\n  x: Integer;\n  y: Integer;\nbegin\n  x := 40;\n  y := 2;\n  x := x + y;\n  Exit(x);\nend.\n",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.instructions >= 8);
+    }
+
+    #[test]
+    fn accepts_case_insensitive_identifiers() {
+        compile("var\n  X: Integer;\nbegin\n  x := 40;\n  Halt(X + 2);\nend.").expect("compile");
+    }
+
+    #[test]
+    fn rejects_duplicate_variable_declaration() {
+        let diagnostics = lint("var\n  X: Integer;\n  x: Integer;\nbegin\n  Halt(0);\nend.");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("already declared"));
+    }
+
+    #[test]
+    fn rejects_assignment_to_undeclared_variable() {
+        let diagnostics = lint("begin\n  x := 1;\n  Halt(x);\nend.");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_undeclared_identifier_in_exit_expression() {
+        let diagnostics = lint("begin\n  Halt(x);\nend.");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_statement_after_exit() {
+        let diagnostics = lint("var\n  x: Integer;\nbegin\n  Halt(1);\n  x := 2;\nend.");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("expected end"));
+    }
+
+    #[test]
     fn rejects_real_division_operator() {
         let diagnostics = lint("begin Halt(8 / 2); end.");
         assert_eq!(diagnostics.len(), 1);
@@ -627,8 +927,8 @@ mod tests {
     #[test]
     fn formats_supported_programs() {
         assert_eq!(
-            format("program answer;begin halt(6*(7+1)div 2);end."),
-            "program answer;\nbegin\n  Halt(6 * (7 + 1) div 2);\nend.\n"
+            format("program answer;var x:integer;begin x:=40;halt(x+2);end."),
+            "program answer;\nvar\n  x: Integer;\nbegin\n  x := 40;\n  Halt(x + 2);\nend.\n"
         );
     }
 
