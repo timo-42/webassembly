@@ -313,7 +313,11 @@ mod tests {
     fn compile_writes_c_wasm_and_js() {
         let dir = test_dir("c");
         let source = dir.join("answer.c");
-        fs::write(&source, "int main(void) { return 42; }\n").expect("write source");
+        fs::write(
+            &source,
+            "int main(void) {\n  // C comments and locals are supported.\n  int x = 40;\n  x = x + 2;\n  return x;\n}\n",
+        )
+        .expect("write source");
 
         compile_command(vec!["c".to_owned(), source.to_string_lossy().into_owned()])
             .expect("compile c");

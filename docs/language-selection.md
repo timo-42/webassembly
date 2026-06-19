@@ -27,8 +27,10 @@ package managers, or external link steps.
 
 - Brainfuck: existing bootstrap compiler and byte-oriented wasm runtime.
 - Tiny BASIC: existing bootstrap compiler for simple line-numbered programs.
-- C: first popular compiled language slice. The initial subset accepts
-  `int main()` or `int main(void)` with one `return` expression, decimal `i32`
+- C: first popular compiled language slice, now in its second feature pass. The
+  current subset accepts `int main()` or `int main(void)` with local `int`
+  declarations that have initializers, simple assignments, identifier
+  references, one final `return` expression, C comments, decimal `i32`
   literals, parentheses, unary `+`/`-`, and `+ - * /`.
 - C++: second popular compiled language slice. The initial subset accepts the
   same return-expression entry point as C, adds C++ line/block comments, and
@@ -163,12 +165,18 @@ ARC, or runtime behavior.
 Only permissively licensed upstream tests should be downloaded dynamically by
 CI. Do not commit upstream test files to this repository.
 
-The current upstream smoke source is `rui314/chibicc` at commit
+The current upstream C smoke source is `rui314/chibicc` at commit
 `90d1f7f199cc55b13c7fdb5839d1409806633fdb`, which is MIT licensed. The workflow
 downloads the license and arithmetic test source at runtime, checks the expected
 license marker, uses a temporary directory outside the repository, extracts only
 simple return-expression assertions that match the implemented C subset, and
 compiles them locally.
+
+The C smoke script also downloads `nlsandler/writing-a-c-compiler-tests` at
+commit `ae12014d2dec14488f3f80d14df4b6d8e4634d7d`, verifies its MIT license,
+checks local-variable and comment markers from chapter 5 tests, and compiles
+generated local straight-line C programs that mirror compatible declaration,
+assignment, identifier, and comment behavior from those sources.
 
 The C++ smoke script uses the same MIT-licensed chibicc arithmetic source as
 C-compatible C++ programs. This validates the shared arithmetic and return-value
