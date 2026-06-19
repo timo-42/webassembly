@@ -336,7 +336,7 @@ mod tests {
         let source = dir.join("answer.cpp");
         fs::write(
             &source,
-            "int main() {\n  // C++ comments are supported.\n  return 42;\n}\n",
+            "int main() {\n  // C++ comments and locals are supported.\n  int x = 40;\n  x = x + 2;\n  return x;\n}\n",
         )
         .expect("write source");
 

@@ -32,10 +32,11 @@ package managers, or external link steps.
   declarations that have initializers, simple assignments, identifier
   references, one final `return` expression, C comments, decimal `i32`
   literals, parentheses, unary `+`/`-`, and `+ - * /`.
-- C++: second popular compiled language slice. The initial subset accepts the
-  same return-expression entry point as C, adds C++ line/block comments, and
-  deliberately avoids namespaces, classes, templates, overloads, references,
-  exceptions, and the standard library.
+- C++: second popular compiled language slice, now in its second feature pass.
+  The current subset accepts the same straight-line local declaration,
+  assignment, identifier expression, final return, and arithmetic shape as C,
+  adds C++ line/block comments, and deliberately avoids namespaces, classes,
+  templates, overloads, references, exceptions, and the standard library.
 - Delphi/Object Pascal: third popular compiled language slice. The initial
   subset accepts an optional `program Name;`, a `begin ... end.` body, one
   `Halt(expr)` or `Exit(expr)` statement, i32 arithmetic, Pascal `div`, and
@@ -179,11 +180,15 @@ generated local straight-line C programs that mirror compatible declaration,
 assignment, identifier, and comment behavior from those sources.
 
 The C++ smoke script uses the same MIT-licensed chibicc arithmetic source as
-C-compatible C++ programs. This validates the shared arithmetic and return-value
-runtime for the initial C++ slice; it is not a C++ conformance suite. Broader
-C++-specific upstream suites, including LLVM/Clang tests under Apache-2.0 WITH
-LLVM-exception, require feature filtering before they are useful for this
-minimal subset.
+C-compatible C++ programs, checks MIT-licensed local-variable markers from
+`TheAlgorithms/C-Plus-Plus` at commit
+`b9c118fb5dca86f6325e816481959e1e6c360373`, and also checks MIT-licensed
+nlsandler local-variable markers before compiling generated local C++
+declaration/comment programs. This validates the C-compatible arithmetic,
+local-variable, and return-value runtime for the current C++ slice; it is not a
+C++ conformance suite. Broader C++-specific upstream suites, including
+LLVM/Clang tests under Apache-2.0 WITH LLVM-exception, require feature
+filtering before they are useful for this minimal subset.
 
 The Delphi/Object Pascal smoke script downloads `enif77/SharpPascal` at commit
 `6761d1aabe65dbfbca8aecf6e9cf3ae53e64effe`, verifies its MIT license, and
