@@ -32,12 +32,12 @@ package managers, or external link steps.
   declarations that have initializers, simple assignments, identifier
   references, braced `if`/`else` statements, one final `return` expression,
   C comments, decimal `i32` literals, parentheses, unary `+`/`-`, and `+ - * /`.
-- C++: second popular compiled language slice, now in its second feature pass.
+- C++: second popular compiled language slice, now in its third feature pass.
   The current subset accepts the same C-compatible local declaration,
   assignment, identifier expression, braced `if`/`else`, final return, and
-  arithmetic shape as C, adds C++ line/block comments, and deliberately avoids
-  namespaces, classes, templates, overloads, references, exceptions, and the
-  standard library.
+  arithmetic shape as C, adds `auto` local declarations inferred as i32 values,
+  C++ line/block comments, and deliberately avoids namespaces, classes,
+  templates, overloads, references, exceptions, and the standard library.
 - Delphi/Object Pascal: third popular compiled language slice, now in its
   second feature pass. The current subset accepts an optional `program Name;`,
   optional `var` declarations for integer variables, straight-line `:=`
@@ -91,8 +91,9 @@ control flow, functions, pointers, and then limited library support.
 C++ is the second-highest language in the filtered compiled-to-binary order. It
 shares enough syntax with C that a tiny one-file `int main` subset can reuse the
 same WebAssembly runtime contract while establishing a separate C++ compiler
-surface. The first pass is intentionally conservative; later C++ passes should
-add declarations and statements before moving into C++-specific constructs.
+surface. The first pass is intentionally conservative; the second pass adds the
+C-compatible declaration and statement surface, and the third pass adds a narrow
+C++-specific `auto` local declaration before moving into broader C++ constructs.
 
 ## Why Delphi/Object Pascal Third
 
@@ -206,9 +207,10 @@ C-compatible C++ programs, checks MIT-licensed local-variable markers from
 `TheAlgorithms/C-Plus-Plus` at commit
 `b9c118fb5dca86f6325e816481959e1e6c360373`, and also checks MIT-licensed
 nlsandler local-variable markers before compiling generated local C++
-declaration/comment/if programs. This validates the C-compatible arithmetic,
-local-variable, branch, and return-value runtime for the current C++ slice; it
-is not a C++ conformance suite. Broader C++-specific upstream suites, including
+declaration/comment/if/auto programs. This validates the C-compatible
+arithmetic, local-variable, branch, C++ `auto` local, and return-value runtime
+for the current C++ slice; it is not a C++ conformance suite. Broader
+C++-specific upstream suites, including
 LLVM/Clang tests under Apache-2.0 WITH LLVM-exception, require feature
 filtering before they are useful for this minimal subset.
 
