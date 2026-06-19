@@ -30,30 +30,35 @@ pub fn examples() -> Vec<LanguageExample> {
             expected_stdout: "42".to_owned(),
         },
         LanguageExample {
-            id: "comments-and-arithmetic".to_owned(),
-            title: "Comments and arithmetic".to_owned(),
-            description: "Uses C++ comments and integer operator precedence.".to_owned(),
-            source: "int main(void) {\n  // C++ v1 keeps the body intentionally tiny.\n  return 6 * (7 + 1);\n}\n".to_owned(),
+            id: "locals".to_owned(),
+            title: "Locals and assignment".to_owned(),
+            description: "Uses C++ comments, local integers, assignment, and identifier expressions."
+                .to_owned(),
+            source: "int main(void) {\n  // C++ v2 keeps this C-compatible.\n  int x = 40;\n  int y = 2;\n  x = x + y;\n  return x;\n}\n"
+                .to_owned(),
             stdin: String::new(),
-            expected_stdout: "48".to_owned(),
+            expected_stdout: "42".to_owned(),
         },
     ]
 }
 
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
-        summary: "A first-pass C++-to-WebAssembly compiler for one-file integer return programs."
-            .to_owned(),
-        description: "Compiles a deliberately tiny C++ subset directly into a WebAssembly binary. The first slice is a C-compatible int main program with one return expression, plus C++ line and block comments. It establishes the C++ compiler slot without claiming standard library, class, template, overload, or namespace support."
+        summary: "A compact C++-to-WebAssembly compiler for one-file integer programs.".to_owned(),
+        description: "Compiles a deliberately tiny C++ subset directly into a WebAssembly binary. The current slice is C-compatible: int main with local int declarations, simple assignments, a final return expression, and C++ line/block comments. It preserves the C++ compiler slot without claiming standard library, class, template, overload, or namespace support."
             .to_owned(),
         features: vec![
             LanguageFeature {
                 title: "C++ entry point".to_owned(),
-                description: "Accepts int main() or int main(void) with one return statement.".to_owned(),
+                description: "Accepts int main() or int main(void) with a straight-line function body.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Local integers".to_owned(),
+                description: "Supports int local declarations with initializers, assignments to existing locals, and identifier references in expressions.".to_owned(),
             },
             LanguageFeature {
                 title: "Integer expressions".to_owned(),
-                description: "Supports decimal i32 literals, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
+                description: "Supports decimal i32 literals, identifiers, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
             },
             LanguageFeature {
                 title: "C++ comments".to_owned(),
@@ -65,9 +70,9 @@ fn language_docs() -> LanguageDocs {
                 category: LimitationCategory::Syntax,
                 status: LimitationStatus::Partial,
                 title: "C-compatible starter subset".to_owned(),
-                description: "Only int main with one return expression is accepted.".to_owned(),
+                description: "Only int main with declarations, assignments, and one final return expression is accepted.".to_owned(),
                 full_language_behavior: "C++ supports declarations, objects, references, overload resolution, namespaces, classes, templates, exceptions, lambdas, modules, and more.".to_owned(),
-                workaround: "Keep examples to simple return expressions until later C++ passes add statements, locals, and C++-specific constructs.".to_owned(),
+                workaround: "Keep examples to straight-line integer code until later C++ passes add C++-specific constructs.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
@@ -190,6 +195,26 @@ mod tests {
     }
 
     #[test]
+    fn accepts_locals_assignments_and_comments() {
+        let output = compile(
+            "int main(void) {\n  // local declarations\n  int x = 40;\n  int y = 2;\n  x = x + y;\n  return x;\n}\n",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.instructions >= 8);
+    }
+
+    #[test]
+    fn rejects_undeclared_identifier() {
+        let diagnostics = lint("int main(void) { return x; }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
     fn reports_unterminated_block_comment() {
         let diagnostics = lint("int main() { /* nope */ return 1; /*");
         assert_eq!(diagnostics.len(), 1);
@@ -200,8 +225,8 @@ mod tests {
     #[test]
     fn formats_supported_programs() {
         assert_eq!(
-            format("int main(){// comment\nreturn 5+6*7;}"),
-            "int main(void) {\n  return 5 + 6 * 7;\n}\n"
+            format("int main(){// comment\nint x=40;x=x+2;return x;}"),
+            "int main(void) {\n  int x = 40;\n  x = x + 2;\n  return x;\n}\n"
         );
     }
 

@@ -8,7 +8,7 @@ browser without a backend service.
 ## Current Milestone
 
 The current languages are Brainfuck, Tiny BASIC, a second-pass C subset, a
-first-pass C++ subset, a first-pass Delphi/Object Pascal subset, a first-pass
+second-pass C++ subset, a first-pass Delphi/Object Pascal subset, a first-pass
 Rust subset, a first-pass Go subset, a first-pass Swift subset, a first-pass
 Ada subset, a first-pass Fortran subset, a first-pass Assembly subset, and a
 first-pass Objective-C subset.
@@ -342,10 +342,13 @@ pointers, arrays, structs, the preprocessor, headers, libc, or linking.
 
 ## C++
 
-C++ v1 supports a deliberately small C++ subset:
+C++ v2 supports a deliberately small C++ subset:
 
 - `int main()` and `int main(void)`
-- exactly one `return expr;` statement
+- local `int name = expr;` declarations
+- `name = expr;` assignments to existing locals
+- a final `return expr;` statement
+- local variable references in expressions
 - signed 32-bit decimal integer literals
 - parentheses, unary `+` and `-`, and binary `+ - * /`
 - `//` line comments and `/* block comments */`
@@ -354,10 +357,10 @@ Generated C++ modules export:
 
 - `run() -> i32`
 
-The JavaScript adapter returns `{ exitCode }` from `run()`. This first slice is
-intentionally a C-compatible C++ subset; it does not support namespaces,
-classes, templates, overloads, references, exceptions, includes, macros,
-`iostream`, or the standard library.
+The JavaScript adapter returns `{ exitCode }` from `run()`. This slice is still
+intentionally C-compatible; it does not support namespaces, classes, templates,
+overloads, references, exceptions, declarations without initializers, control
+flow, includes, macros, `iostream`, or the standard library.
 
 ## Delphi/Object Pascal
 
