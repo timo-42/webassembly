@@ -50,6 +50,14 @@ if ! grep -q 'SOURCES = $(wildcard $(SOURCE_DIR)/show\*.adb)' "$TMP_DIR/Makefile
   echo "unexpected upstream Ada Increment example content" >&2
   exit 1
 fi
+if ! grep -q "A, B, C : Integer;" "$TMP_DIR/show_increment.adb" ||
+   ! grep -q "A := 10;" "$TMP_DIR/show_increment.adb" ||
+   ! grep -q "B := 3;" "$TMP_DIR/show_increment.adb" ||
+   ! grep -q "C := Increment_By (A, B);" "$TMP_DIR/show_increment.adb" ||
+   ! grep -q "I    : Integer := 0;" "$TMP_DIR/increment_by.ads"; then
+  echo "unexpected upstream Ada Increment declaration/assignment markers" >&2
+  exit 1
+fi
 
 (
   cd "$ROOT"
@@ -60,6 +68,12 @@ cases=(
   "1	0 + 1"
   "42	41 + 1"
   "-7	-8 + 1"
+)
+
+local_cases=(
+  $'13\tA : Integer := 10;\n   B : Integer := 3;\n   C : Integer := 0;\nbegin\n   C := A + B;\n   return C;'
+  $'42\tA : Integer := 10;\n   B : Integer := 32;\nbegin\n   A := A + B;\n   return A;'
+  $'2\tX : Integer := 1;\nbegin\n   X := 2;\n   return X;'
 )
 
 index=0
@@ -86,4 +100,26 @@ SRC
   index=$((index + 1))
 done
 
-echo "verified MIT-labeled upstream Ada Increment source markers from michelou/ada-examples ${ADA_EXAMPLES_COMMIT}; ran ${#cases[@]} local first-slice Ada smoke cases mirroring compatible return arithmetic"
+for case in "${local_cases[@]}"; do
+  expected="${case%%	*}"
+  body="${case#*	}"
+  source="$TMP_DIR/local_${index}.adb"
+  output="$TMP_DIR/local_${index}"
+  cat >"$source" <<SRC
+function Main return Integer is
+   $body
+end Main;
+SRC
+  (
+    cd "$ROOT"
+    cargo run -q -p wasmc -- compile ada "$source" -o "$output" >/dev/null
+  )
+  actual="$(node -e "const fs=require('fs'); WebAssembly.instantiate(fs.readFileSync('$output.wasm'), {}).then(({instance})=>console.log(instance.exports.run()))")"
+  if [ "$actual" != "$expected" ]; then
+    echo "Ada local smoke case failed: expected $expected, got $actual for $body" >&2
+    exit 1
+  fi
+  index=$((index + 1))
+done
+
+echo "verified MIT-labeled upstream Ada Increment declaration/assignment markers from michelou/ada-examples ${ADA_EXAMPLES_COMMIT}; ran ${#cases[@]} arithmetic and ${#local_cases[@]} local Ada smoke cases"

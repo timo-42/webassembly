@@ -224,7 +224,7 @@ mod tests {
         let source = dir.join("answer.adb");
         fs::write(
             &source,
-            "function Main return Integer is\nbegin\n    return 42;\nend Main;\n",
+            "function Main return Integer is\n    Value : Integer := 40;\nbegin\n    Value := Value + 2;\n    return Value;\nend Main;\n",
         )
         .expect("write source");
 
