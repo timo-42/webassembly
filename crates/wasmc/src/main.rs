@@ -360,7 +360,7 @@ mod tests {
         let source = dir.join("answer.f90");
         fs::write(
             &source,
-            "program main\n  ! Fortran comments are supported.\n  stop 42\nend program main\n",
+            "program main\n  implicit none\n  integer :: value = 40\n  ! Fortran comments are supported.\n  value = value + 2\n  stop value\nend program main\n",
         )
         .expect("write source");
 

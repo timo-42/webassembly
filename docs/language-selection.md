@@ -62,9 +62,11 @@ package managers, or external link steps.
   or `Run` equivalent, initialized `Integer` declarations before `begin`,
   assignment statements before one final `return expr;`, identifier
   expressions, Ada `--` comments, and i32 arithmetic.
-- Fortran: eighth popular compiled language slice. The initial subset accepts
-  one free-form `program main` with one `stop expr`, optional `end` forms,
-  Fortran `!` comments, and i32 arithmetic.
+- Fortran: eighth popular compiled language slice, now in its second feature
+  pass. The current subset accepts one free-form `program main` with optional
+  `implicit none`, initialized `integer :: name = expr` declarations,
+  assignment statements before one final `stop expr`, identifier expressions,
+  optional `end` forms, Fortran `!` comments, and i32 arithmetic.
 - Assembly: ninth popular compiled language slice. The initial subset accepts
   a tiny x86-64/Intel-shaped `main:` or `run:` block with EAX immediate
   arithmetic and `ret`.
@@ -144,11 +146,12 @@ type-system behavior.
 
 Fortran is the eighth language in the filtered compiled-to-binary order and
 remains relevant in scientific and numerical computing. A first browser
-compiler slice can avoid declarations, modules, intrinsics, arrays, I/O, and
-runtime-library dependencies by accepting one free-form `program main` with one
-`stop` expression and compiling it to the existing `run() -> i32` wasm
-contract. Later passes should add declarations and simple executable statements
-before approaching broader Fortran program-unit and type semantics.
+compiler slice can avoid modules, intrinsics, arrays, I/O, and runtime-library
+dependencies by accepting one free-form `program main` and compiling it to the
+existing `run() -> i32` wasm contract. The second pass adds optional
+`implicit none`, initialized scalar Integer declarations, simple assignment
+statements, and identifier expressions before approaching broader Fortran
+program-unit and type semantics.
 
 ## Why Assembly Ninth
 
@@ -246,10 +249,10 @@ minimal subset.
 The Fortran smoke script downloads `lfortran/lfortran` at commit
 `9313a2926958dc8814e892f491a9dc49fe1192a6`, verifies its BSD-3 license markers,
 downloads an upstream `tests/stop.f90` source with the compatible `(2+3)*5`
-constant expression, checks a broader `integration_tests/do_loop_02.f90`
-`program main` arithmetic/error-stop source marker, and compiles generated
-local `program main` smoke programs that mirror compatible arithmetic from
-those sources.
+constant expression, checks `tests/global_scope7.f90` markers for
+`integer :: x = 6`, `x = x + 1`, and `2*x`, and compiles generated local
+`program main` smoke programs that mirror compatible arithmetic and
+local-variable cases from those sources.
 
 The Assembly smoke script downloads `santi224m/learn-nasm` at commit
 `a3dedc7badfd6484ebce81949ab6f7c20b82072b`, verifies its MIT license markers,

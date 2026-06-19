@@ -45,11 +45,11 @@ if ! grep -q "^program stop" "$TMP_DIR/stop.f90" ||
   exit 1
 fi
 
-fetch_to "$BASE_URL/integration_tests/do_loop_02.f90" "$TMP_DIR/do_loop_02.f90"
-if ! grep -q "^program main" "$TMP_DIR/do_loop_02.f90" ||
-   ! grep -q "i = i + 1" "$TMP_DIR/do_loop_02.f90" ||
-   ! grep -q "error stop" "$TMP_DIR/do_loop_02.f90"; then
-  echo "unexpected upstream Fortran do-loop test content" >&2
+fetch_to "$BASE_URL/tests/global_scope7.f90" "$TMP_DIR/global_scope7.f90"
+if ! grep -q "^integer :: x = 6" "$TMP_DIR/global_scope7.f90" ||
+   ! grep -q "x = x + 1" "$TMP_DIR/global_scope7.f90" ||
+   ! grep -Fq "2*x" "$TMP_DIR/global_scope7.f90"; then
+  echo "unexpected upstream Fortran global-scope local/assignment test content" >&2
   exit 1
 fi
 
@@ -62,6 +62,13 @@ cases=(
   "25	(2 + 3) * 5"
   "5	(2 + 3)"
   "2	7 - 5"
+)
+
+local_cases=(
+  $'7\tinteger :: x = 6\n  x = x + 1\n  stop x'
+  $'14\tinteger :: x = 6\n  x = x + 1\n  stop 2 * x'
+  $'10\timplicit none\n  integer :: x = 1\n  x = 7\n  stop x + 3'
+  $'30\tinteger :: x = 6\n  stop (2 + 3) * x'
 )
 
 index=0
@@ -87,4 +94,27 @@ SRC
   index=$((index + 1))
 done
 
-echo "verified BSD-3 upstream Fortran stop/arithmetic source markers from lfortran/lfortran ${LFORTRAN_COMMIT}; ran ${#cases[@]} local first-slice Fortran smoke cases mirroring compatible arithmetic"
+index=0
+for case in "${local_cases[@]}"; do
+  expected="${case%%	*}"
+  body="${case#*	}"
+  source="$TMP_DIR/local_case_${index}.f90"
+  output="$TMP_DIR/local_case_${index}"
+  cat >"$source" <<SRC
+program main
+  $body
+end program main
+SRC
+  (
+    cd "$ROOT"
+    cargo run -q -p wasmc -- compile fortran "$source" -o "$output" >/dev/null
+  )
+  actual="$(node -e "const fs=require('fs'); WebAssembly.instantiate(fs.readFileSync('$output.wasm'), {}).then(({instance})=>console.log(instance.exports.run()))")"
+  if [ "$actual" != "$expected" ]; then
+    echo "Fortran local smoke case failed: expected $expected, got $actual" >&2
+    exit 1
+  fi
+  index=$((index + 1))
+done
+
+echo "verified BSD-3 upstream Fortran stop/local source markers from lfortran/lfortran ${LFORTRAN_COMMIT}; ran ${#cases[@]} arithmetic and ${#local_cases[@]} local Fortran smoke cases"

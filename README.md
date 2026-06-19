@@ -9,8 +9,8 @@ browser without a backend service.
 
 The current languages are Brainfuck, Tiny BASIC, a second-pass C subset, a
 second-pass C++ subset, a second-pass Delphi/Object Pascal subset, a second-pass
-Rust subset, a second-pass Go subset, a second-pass Swift subset, a first-pass
-Ada subset, a first-pass Fortran subset, a first-pass Assembly subset, and a
+Rust subset, a second-pass Go subset, a second-pass Swift subset, a second-pass
+Ada subset, a second-pass Fortran subset, a first-pass Assembly subset, and a
 first-pass Objective-C subset.
 
 Implemented Brainfuck capabilities:
@@ -303,24 +303,29 @@ encoding.
 
 ## Fortran
 
-Fortran v1 supports a deliberately small free-form subset:
+Fortran v2 supports a deliberately small free-form subset:
 
 - `program main`
-- exactly one `stop expr` statement
+- optional `implicit none`
+- initialized scalar `integer :: name = expr` declarations before executable statements
+- `name = expr` assignment statements before the final stop
+- exactly one final `stop expr` statement
 - an optional closing `end`, `end program`, or `end program main`
 - signed 32-bit decimal integer literals
+- identifier expressions for declared locals
 - parentheses, unary `+` and `-`, and binary `+ - * /`
 - `!` line comments
-- case-insensitive keywords and the `main` program name
+- case-insensitive keywords, the `main` program name, and local identifiers
 
 Generated Fortran modules export:
 
 - `run() -> i32`
 
-The JavaScript adapter returns `{ exitCode }` from `run()`. This first slice
-does not support declarations, implicit typing controls, `contains`, internal
-or external procedures, modules, intrinsic procedures, I/O, arrays, derived
-types, the Fortran runtime, or fixed-form source.
+The JavaScript adapter returns `{ exitCode }` from `run()`. This subset does
+not support implicit local creation, multiple declarators, uninitialized
+declarations, non-Integer declarations, `contains`, internal or external
+procedures, modules, intrinsic procedures, I/O, arrays, derived types, the
+Fortran runtime, or fixed-form source.
 
 ## C
 
