@@ -315,7 +315,7 @@ mod tests {
         let source = dir.join("answer.c");
         fs::write(
             &source,
-            "int main(void) {\n  // C comments and locals are supported.\n  int x = 40;\n  x = x + 2;\n  return x;\n}\n",
+            "int main(void) {\n  // C comments, locals, and if are supported.\n  int x = 40;\n  if (x) {\n    x = x + 2;\n  }\n  return x;\n}\n",
         )
         .expect("write source");
 
@@ -336,7 +336,7 @@ mod tests {
         let source = dir.join("answer.cpp");
         fs::write(
             &source,
-            "int main() {\n  // C++ comments and locals are supported.\n  int x = 40;\n  x = x + 2;\n  return x;\n}\n",
+            "int main() {\n  // C++ comments, locals, and C-compatible if are supported.\n  int x = 40;\n  if (x) {\n    x = x + 2;\n  }\n  return x;\n}\n",
         )
         .expect("write source");
 

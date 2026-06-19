@@ -31,10 +31,10 @@ pub fn examples() -> Vec<LanguageExample> {
         },
         LanguageExample {
             id: "locals".to_owned(),
-            title: "Locals and assignment".to_owned(),
-            description: "Uses C++ comments, local integers, assignment, and identifier expressions."
+            title: "Locals, assignment, and if".to_owned(),
+            description: "Uses C++ comments, local integers, assignment, a braced if statement, and identifier expressions."
                 .to_owned(),
-            source: "int main(void) {\n  // C++ v2 keeps this C-compatible.\n  int x = 40;\n  int y = 2;\n  x = x + y;\n  return x;\n}\n"
+            source: "int main(void) {\n  // C++ keeps this C-compatible.\n  int x = 40;\n  int y = 2;\n  if (y) {\n    x = x + y;\n  }\n  return x;\n}\n"
                 .to_owned(),
             stdin: String::new(),
             expected_stdout: "42".to_owned(),
@@ -45,16 +45,20 @@ pub fn examples() -> Vec<LanguageExample> {
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
         summary: "A compact C++-to-WebAssembly compiler for one-file integer programs.".to_owned(),
-        description: "Compiles a deliberately tiny C++ subset directly into a WebAssembly binary. The current slice is C-compatible: int main with local int declarations, simple assignments, a final return expression, and C++ line/block comments. It preserves the C++ compiler slot without claiming standard library, class, template, overload, or namespace support."
+        description: "Compiles a deliberately tiny C++ subset directly into a WebAssembly binary. The current slice is C-compatible: int main with local int declarations, simple assignments, braced if/else statements, a final return expression, and C++ line/block comments. It preserves the C++ compiler slot without claiming standard library, class, template, overload, or namespace support."
             .to_owned(),
         features: vec![
             LanguageFeature {
                 title: "C++ entry point".to_owned(),
-                description: "Accepts int main() or int main(void) with a straight-line function body.".to_owned(),
+                description: "Accepts int main() or int main(void) with a compact statement body.".to_owned(),
             },
             LanguageFeature {
                 title: "Local integers".to_owned(),
                 description: "Supports int local declarations with initializers, assignments to existing locals, and identifier references in expressions.".to_owned(),
+            },
+            LanguageFeature {
+                title: "If statements".to_owned(),
+                description: "Supports the same braced if (expr) and optional else form as the C subset.".to_owned(),
             },
             LanguageFeature {
                 title: "Integer expressions".to_owned(),
@@ -70,9 +74,9 @@ fn language_docs() -> LanguageDocs {
                 category: LimitationCategory::Syntax,
                 status: LimitationStatus::Partial,
                 title: "C-compatible starter subset".to_owned(),
-                description: "Only int main with declarations, assignments, and one final return expression is accepted.".to_owned(),
+                description: "Only int main with declarations, assignments, braced if/else statements, and one final return expression is accepted.".to_owned(),
                 full_language_behavior: "C++ supports declarations, objects, references, overload resolution, namespaces, classes, templates, exceptions, lambdas, modules, and more.".to_owned(),
-                workaround: "Keep examples to straight-line integer code until later C++ passes add C++-specific constructs.".to_owned(),
+                workaround: "Keep examples to C-compatible integer code until later C++ passes add C++-specific constructs.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
@@ -207,6 +211,14 @@ mod tests {
     }
 
     #[test]
+    fn accepts_c_compatible_if_else() {
+        compile(
+            "int main(void) {\n  int x = 1;\n  if (x) {\n    x = 42;\n  } else {\n    x = 0;\n  }\n  return x;\n}\n",
+        )
+        .expect("compile");
+    }
+
+    #[test]
     fn rejects_undeclared_identifier() {
         let diagnostics = lint("int main(void) { return x; }");
         assert_eq!(diagnostics.len(), 1);
@@ -225,8 +237,8 @@ mod tests {
     #[test]
     fn formats_supported_programs() {
         assert_eq!(
-            format("int main(){// comment\nint x=40;x=x+2;return x;}"),
-            "int main(void) {\n  int x = 40;\n  x = x + 2;\n  return x;\n}\n"
+            format("int main(){// comment\nint x=40;if(x){x=x+2;}return x;}"),
+            "int main(void) {\n  int x = 40;\n  if (x) {\n    x = x + 2;\n  }\n  return x;\n}\n"
         );
     }
 

@@ -27,16 +27,17 @@ package managers, or external link steps.
 
 - Brainfuck: existing bootstrap compiler and byte-oriented wasm runtime.
 - Tiny BASIC: existing bootstrap compiler for simple line-numbered programs.
-- C: first popular compiled language slice, now in its second feature pass. The
+- C: first popular compiled language slice, now in its third feature pass. The
   current subset accepts `int main()` or `int main(void)` with local `int`
   declarations that have initializers, simple assignments, identifier
-  references, one final `return` expression, C comments, decimal `i32`
-  literals, parentheses, unary `+`/`-`, and `+ - * /`.
+  references, braced `if`/`else` statements, one final `return` expression,
+  C comments, decimal `i32` literals, parentheses, unary `+`/`-`, and `+ - * /`.
 - C++: second popular compiled language slice, now in its second feature pass.
-  The current subset accepts the same straight-line local declaration,
-  assignment, identifier expression, final return, and arithmetic shape as C,
-  adds C++ line/block comments, and deliberately avoids namespaces, classes,
-  templates, overloads, references, exceptions, and the standard library.
+  The current subset accepts the same C-compatible local declaration,
+  assignment, identifier expression, braced `if`/`else`, final return, and
+  arithmetic shape as C, adds C++ line/block comments, and deliberately avoids
+  namespaces, classes, templates, overloads, references, exceptions, and the
+  standard library.
 - Delphi/Object Pascal: third popular compiled language slice, now in its
   second feature pass. The current subset accepts an optional `program Name;`,
   optional `var` declarations for integer variables, straight-line `:=`
@@ -191,7 +192,10 @@ license marker, uses a temporary directory outside the repository, extracts only
 simple return-expression assertions that match the implemented C subset, and
 compiles them locally.
 
-The C smoke script also downloads `nlsandler/writing-a-c-compiler-tests` at
+The C smoke script also downloads `chibicc` `test/control.c` from the same MIT
+pin, checks `if`/`else` markers, and compiles generated block-form C smoke
+programs that mirror compatible conditional assignment behavior. It also
+downloads `nlsandler/writing-a-c-compiler-tests` at
 commit `ae12014d2dec14488f3f80d14df4b6d8e4634d7d`, verifies its MIT license,
 checks local-variable and comment markers from chapter 5 tests, and compiles
 generated local straight-line C programs that mirror compatible declaration,
@@ -202,9 +206,9 @@ C-compatible C++ programs, checks MIT-licensed local-variable markers from
 `TheAlgorithms/C-Plus-Plus` at commit
 `b9c118fb5dca86f6325e816481959e1e6c360373`, and also checks MIT-licensed
 nlsandler local-variable markers before compiling generated local C++
-declaration/comment programs. This validates the C-compatible arithmetic,
-local-variable, and return-value runtime for the current C++ slice; it is not a
-C++ conformance suite. Broader C++-specific upstream suites, including
+declaration/comment/if programs. This validates the C-compatible arithmetic,
+local-variable, branch, and return-value runtime for the current C++ slice; it
+is not a C++ conformance suite. Broader C++-specific upstream suites, including
 LLVM/Clang tests under Apache-2.0 WITH LLVM-exception, require feature
 filtering before they are useful for this minimal subset.
 

@@ -40,6 +40,20 @@ if ! grep -q "MIT License" "$TMP_DIR/LICENSE"; then
 fi
 
 fetch_to "$BASE_URL/test/arith.c" "$TMP_DIR/arith.c"
+fetch_to "$BASE_URL/test/control.c" "$TMP_DIR/control.c"
+
+grep -q "if (0) x=2;" "$TMP_DIR/control.c" || {
+  echo "chibicc control if marker missing" >&2
+  exit 1
+}
+grep -q "else x=3;" "$TMP_DIR/control.c" || {
+  echo "chibicc control else marker missing" >&2
+  exit 1
+}
+grep -q "int x; if (0.0) x=3; else x=5;" "$TMP_DIR/control.c" || {
+  echo "chibicc control local if/else marker missing" >&2
+  exit 1
+}
 
 (
   cd "$ROOT"
@@ -81,6 +95,38 @@ SRC
 done
 
 echo "ran ${#CASES[@]} MIT-licensed upstream C smoke cases from chibicc ${CHIBICC_COMMIT}"
+
+CONTROL_CASES=(
+  $'3\tint x = 0;\n  if (0) {\n    x = 2;\n  } else {\n    x = 3;\n  }\n  return x;'
+  $'3\tint x = 5;\n  if (1) {\n    x = 3;\n  } else {\n    x = 4;\n  }\n  return x;'
+  $'2\tint x = 0;\n  if (0) {\n    x = 1;\n  } else {\n    if (1) {\n      x = 2;\n    } else {\n      x = 3;\n    }\n  }\n  return x;'
+  $'5\tint x = 5;\n  if (1 - 1) {\n    x = 3;\n  } else {\n    x = 5;\n  }\n  return x;'
+)
+
+index=0
+for case in "${CONTROL_CASES[@]}"; do
+  expected="${case%%	*}"
+  body="${case#*	}"
+  source="$TMP_DIR/control_case_${index}.c"
+  output="$TMP_DIR/control_case_${index}"
+  cat >"$source" <<SRC
+int main(void) {
+  $body
+}
+SRC
+  (
+    cd "$ROOT"
+    cargo run -q -p wasmc -- compile c "$source" -o "$output" >/dev/null
+  )
+  actual="$(node -e "const fs=require('fs'); WebAssembly.instantiate(fs.readFileSync('$output.wasm'), {}).then(({instance})=>console.log(instance.exports.run()))")"
+  if [ "$actual" != "$expected" ]; then
+    echo "chibicc-inspired C control case failed: expected $expected, got $actual" >&2
+    exit 1
+  fi
+  index=$((index + 1))
+done
+
+echo "verified MIT-licensed chibicc C control-flow markers from ${CHIBICC_COMMIT}; ran ${#CONTROL_CASES[@]} local if/else smoke cases"
 
 fetch_to "$NLSANDLER_BASE_URL/LICENSE" "$TMP_DIR/nlsandler-LICENSE"
 if ! grep -q "MIT License" "$TMP_DIR/nlsandler-LICENSE"; then
