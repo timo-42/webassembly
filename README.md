@@ -403,12 +403,13 @@ generics, WriteLn, the Delphi RTL, or Free Pascal compatibility modes.
 
 ## Rust
 
-Rust v2 supports a deliberately small exported-function subset:
+Rust v3 supports a deliberately small exported-function subset:
 
 - `fn main() -> i32` and `pub fn main() -> i32`
 - `fn run() -> i32` and `pub fn run() -> i32`
 - initialized `let` bindings with optional `mut` and optional `: i32`
 - `name = expr;` assignment to mutable locals
+- statement-level `if expr { ... }` blocks with optional `else { ... }`
 - identifier references in expressions
 - one final tail expression or `return expr;`
 - signed 32-bit decimal integer literals
@@ -422,9 +423,9 @@ Generated Rust modules export:
 Source functions named `main` or `run` both compile to the exported wasm
 `run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This slice
 does not support Cargo, crates, modules, `use`, patterns beyond local
-identifiers, non-`i32` locals, `if`, loops, blocks, macros, traits, generics,
-ownership analysis, borrow checking, references, `core`, `std`, panic behavior,
-or allocators.
+identifiers, non-`i32` locals, expression `if`, `let` or `return` inside if
+blocks, loops, general blocks, macros, traits, generics, ownership analysis,
+borrow checking, references, `core`, `std`, panic behavior, or allocators.
 
 ## Go
 

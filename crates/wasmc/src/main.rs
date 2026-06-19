@@ -453,7 +453,7 @@ mod tests {
         let source = dir.join("answer.rs");
         fs::write(
             &source,
-            "pub fn main() -> i32 {\n    // Rust comments are supported.\n    let mut value: i32 = 40;\n    value = value + 2;\n    value\n}\n",
+            "pub fn main() -> i32 {\n    // Rust comments and statement if blocks are supported.\n    let mut value: i32 = 40;\n    if value {\n        value = value + 2;\n    }\n    value\n}\n",
         )
         .expect("write source");
 

@@ -44,11 +44,12 @@ package managers, or external link steps.
   `if`/`then`/`else` statements, one final `Halt(expr)` or `Exit(expr)`
   statement, identifier expressions, i32 arithmetic, Pascal `div`, and Pascal
   comment forms.
-- Rust: fourth popular compiled language slice, now in its second feature pass.
+- Rust: fourth popular compiled language slice, now in its third feature pass.
   The current subset accepts a single `fn main() -> i32` or `fn run() -> i32`
   item, initialized `let` bindings with optional `mut` and optional `: i32`,
-  assignment to mutable locals, identifier expressions, a final tail expression
-  or `return expr;`, comments, and i32 arithmetic.
+  assignment to mutable locals, statement-level `if`/`else` blocks, identifier
+  expressions, a final tail expression or `return expr;`, comments, and i32
+  arithmetic.
 - Go: fifth popular compiled language slice, now in its second feature pass.
   The current subset accepts `package main`, one `func main() int` or
   `func run() int`, initialized `var name int = expr` declarations, short
@@ -113,8 +114,9 @@ native-code systems language with strong current adoption. A first browser
 compiler slice can avoid Cargo, crates, ownership, borrowing, and standard
 library concerns by accepting one integer-returning function and compiling it to
 the repository's existing `run() -> i32` wasm runtime contract. The second pass
-adds straight-line `let` bindings and mutable assignment before approaching
-control flow, ownership, borrowing, or trait semantics.
+adds straight-line `let` bindings and mutable assignment, and the third pass
+adds statement-level `if` blocks before approaching Rust expression-if,
+ownership, borrowing, or trait semantics.
 
 ## Why Go Fifth
 
@@ -228,7 +230,7 @@ The Rust smoke script downloads `rust-lang/rust` at commit
 `c55fad5a9048ad0f7cff2a4867a297647af9392b`, verifies its MIT/Apache-2.0 license
 files, downloads an upstream arithmetic UI test, extracts only simple
 `assert_eq!` division cases, checks Clippy UI-test markers for `let`, mutable
-assignment, and explicit `return`, and compiles generated local
+assignment, explicit `return`, and `if`/`else`, and compiles generated local
 `fn main() -> i32` programs from a temporary directory outside the repository.
 
 The Go smoke script downloads `golang/go` at commit

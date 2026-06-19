@@ -13,6 +13,8 @@ enum TokenKind {
     Let,
     Mut,
     Return,
+    If,
+    Else,
     Ident(String),
     Number(i32),
     LParen,
@@ -58,10 +60,10 @@ pub fn examples() -> Vec<LanguageExample> {
         },
         LanguageExample {
             id: "let-mut-assignment".to_owned(),
-            title: "Let and assignment".to_owned(),
-            description: "Uses Rust comments, let bindings, mutable assignment, and a final expression."
+            title: "Let, assignment, and if".to_owned(),
+            description: "Uses Rust comments, let bindings, mutable assignment, a statement if, and a final expression."
                 .to_owned(),
-            source: "pub fn main() -> i32 {\n    // Rust v2 supports straight-line i32 locals.\n    let mut value: i32 = 40;\n    value = value + 2;\n    value\n}\n"
+            source: "pub fn main() -> i32 {\n    // Rust v3 supports statement-level if blocks.\n    let mut value: i32 = 40;\n    if value {\n        value = value + 2;\n    }\n    value\n}\n"
                 .to_owned(),
             stdin: String::new(),
             expected_stdout: "42".to_owned(),
@@ -72,7 +74,7 @@ pub fn examples() -> Vec<LanguageExample> {
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
         summary: "A compact Rust-to-WebAssembly compiler for one exported i32 function.".to_owned(),
-        description: "Compiles a deliberately small Rust-shaped subset directly into a WebAssembly binary. The current slice accepts a single main or run function returning i32, straight-line i32 let bindings and assignments, and a final tail expression or return statement."
+        description: "Compiles a deliberately small Rust-shaped subset directly into a WebAssembly binary. The current slice accepts a single main or run function returning i32, i32 let bindings, assignments, statement-level if/else blocks, and a final tail expression or return statement."
             .to_owned(),
         features: vec![
             LanguageFeature {
@@ -84,8 +86,12 @@ fn language_docs() -> LanguageDocs {
                 description: "Supports decimal i32 literals, local identifiers, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
             },
             LanguageFeature {
-                title: "Straight-line locals".to_owned(),
+                title: "Local statements".to_owned(),
                 description: "Supports initialized let bindings, optional mut, optional : i32 annotations, and assignment only to mutable locals.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Statement if blocks".to_owned(),
+                description: "Supports if expr { ... } with optional else { ... } before the final result expression.".to_owned(),
             },
             LanguageFeature {
                 title: "Rust comments".to_owned(),
@@ -97,9 +103,9 @@ fn language_docs() -> LanguageDocs {
                 category: LimitationCategory::Syntax,
                 status: LimitationStatus::Partial,
                 title: "One function item".to_owned(),
-                description: "Only a single main or run function returning i32 is accepted.".to_owned(),
+                description: "Only a single main or run function returning i32 is accepted. If blocks are statement-only and cannot be used as tail expressions yet.".to_owned(),
                 full_language_behavior: "Rust supports crates, modules, use items, attributes, visibility, patterns, statements, functions, closures, traits, impls, generics, macros, async, unsafe, and much more.".to_owned(),
-                workaround: "Keep examples to one run function with straight-line let bindings until later Rust passes add control flow and richer items.".to_owned(),
+                workaround: "Keep examples to one run function with i32 let bindings, assignments, statement if blocks, and one final result until later Rust passes add expression-if and richer items.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
@@ -136,27 +142,52 @@ pub fn compile(source: &str) -> Result<CompileOutput, Vec<Diagnostic>> {
     let parsed = parse(source)?;
     let mut c_source = "int main(void) {".to_owned();
     for statement in &parsed.body {
-        match statement {
-            BodyStmt::Let(declaration) => {
-                c_source.push_str(" int ");
-                c_source.push_str(&declaration.c_name);
-                c_source.push_str(" = ");
-                c_source.push_str(&declaration.c_expr);
-                c_source.push(';');
-            }
-            BodyStmt::Assign(assignment) => {
-                c_source.push(' ');
-                c_source.push_str(&assignment.c_name);
-                c_source.push_str(" = ");
-                c_source.push_str(&assignment.c_expr);
-                c_source.push(';');
-            }
-        }
+        emit_stmt_to_c(statement, &mut c_source);
     }
     c_source.push_str(" return ");
     c_source.push_str(&parsed.result.c_expr);
     c_source.push_str("; }");
     cmini::compile(&c_source)
+}
+
+fn emit_stmt_to_c(statement: &BodyStmt, output: &mut String) {
+    match statement {
+        BodyStmt::Let(declaration) => {
+            output.push_str(" int ");
+            output.push_str(&declaration.c_name);
+            output.push_str(" = ");
+            output.push_str(&declaration.c_expr);
+            output.push(';');
+        }
+        BodyStmt::Assign(assignment) => {
+            output.push(' ');
+            output.push_str(&assignment.c_name);
+            output.push_str(" = ");
+            output.push_str(&assignment.c_expr);
+            output.push(';');
+        }
+        BodyStmt::If {
+            condition_c,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            output.push_str(" if (");
+            output.push_str(condition_c);
+            output.push_str(") {");
+            for statement in then_branch {
+                emit_stmt_to_c(statement, output);
+            }
+            output.push_str(" }");
+            if !else_branch.is_empty() {
+                output.push_str(" else {");
+                for statement in else_branch {
+                    emit_stmt_to_c(statement, output);
+                }
+                output.push_str(" }");
+            }
+        }
+    }
 }
 
 pub fn lint(source: &str) -> Vec<Diagnostic> {
@@ -172,24 +203,7 @@ pub fn format(source: &str) -> String {
             let visibility = if parsed.is_pub { "pub " } else { "" };
             let mut output = format!("{visibility}fn {}() -> i32 {{\n", parsed.function_name);
             for statement in &parsed.body {
-                match statement {
-                    BodyStmt::Let(declaration) => {
-                        let mutability = if declaration.is_mut { "mut " } else { "" };
-                        output.push_str("    let ");
-                        output.push_str(mutability);
-                        output.push_str(&declaration.rust_name);
-                        output.push_str(": i32 = ");
-                        output.push_str(&declaration.rust_expr);
-                        output.push_str(";\n");
-                    }
-                    BodyStmt::Assign(assignment) => {
-                        output.push_str("    ");
-                        output.push_str(&assignment.rust_name);
-                        output.push_str(" = ");
-                        output.push_str(&assignment.rust_expr);
-                        output.push_str(";\n");
-                    }
-                }
+                format_stmt(statement, 1, &mut output);
             }
             output.push_str("    ");
             output.push_str(&parsed.result.rust_expr);
@@ -197,6 +211,55 @@ pub fn format(source: &str) -> String {
             output
         }
         Err(_) => source.trim().to_owned() + "\n",
+    }
+}
+
+fn format_stmt(statement: &BodyStmt, depth: usize, output: &mut String) {
+    let indent = "    ".repeat(depth);
+    match statement {
+        BodyStmt::Let(declaration) => {
+            let mutability = if declaration.is_mut { "mut " } else { "" };
+            output.push_str(&indent);
+            output.push_str("let ");
+            output.push_str(mutability);
+            output.push_str(&declaration.rust_name);
+            output.push_str(": i32 = ");
+            output.push_str(&declaration.rust_expr);
+            output.push_str(";\n");
+        }
+        BodyStmt::Assign(assignment) => {
+            output.push_str(&indent);
+            output.push_str(&assignment.rust_name);
+            output.push_str(" = ");
+            output.push_str(&assignment.rust_expr);
+            output.push_str(";\n");
+        }
+        BodyStmt::If {
+            condition_rust,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            output.push_str(&indent);
+            output.push_str("if ");
+            output.push_str(condition_rust);
+            output.push_str(" {\n");
+            for statement in then_branch {
+                format_stmt(statement, depth + 1, output);
+            }
+            output.push_str(&indent);
+            output.push('}');
+            if else_branch.is_empty() {
+                output.push('\n');
+            } else {
+                output.push_str(" else {\n");
+                for statement in else_branch {
+                    format_stmt(statement, depth + 1, output);
+                }
+                output.push_str(&indent);
+                output.push_str("}\n");
+            }
+        }
     }
 }
 
@@ -212,6 +275,12 @@ struct ParsedFunction {
 enum BodyStmt {
     Let(LetDecl),
     Assign(AssignStmt),
+    If {
+        condition_rust: String,
+        condition_c: String,
+        then_branch: Vec<BodyStmt>,
+        else_branch: Vec<BodyStmt>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -367,6 +436,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                     "let" => TokenKind::Let,
                     "mut" => TokenKind::Mut,
                     "return" => TokenKind::Return,
+                    "if" => TokenKind::If,
+                    "else" => TokenKind::Else,
                     _ => TokenKind::Ident(text.to_owned()),
                 };
                 tokens.push(Token {
@@ -435,6 +506,12 @@ impl Parser {
                 continue;
             }
 
+            if self.peek_kind_is(&TokenKind::If) {
+                body.push(self.parse_if_statement()?);
+                self.matches(&TokenKind::Semicolon);
+                continue;
+            }
+
             let has_return = self.matches(&TokenKind::Return);
             let expr_tokens = self.collect_expr_tokens()?;
             if has_return {
@@ -496,6 +573,68 @@ impl Parser {
         Ok(declaration)
     }
 
+    fn parse_statement_in_block(&mut self) -> Result<BodyStmt, Vec<Diagnostic>> {
+        if self.peek_assignment_start() {
+            return self.parse_assignment().map(BodyStmt::Assign);
+        }
+        if self.peek_kind_is(&TokenKind::If) {
+            let statement = self.parse_if_statement()?;
+            self.matches(&TokenKind::Semicolon);
+            return Ok(statement);
+        }
+        if self.peek_kind_is(&TokenKind::Let) {
+            return Err(vec![Diagnostic::error(
+                "let declarations inside if blocks are not supported yet",
+                self.current_span(),
+            )]);
+        }
+        if self.peek_kind_is(&TokenKind::Return) {
+            return Err(vec![Diagnostic::error(
+                "return inside if blocks is not supported yet",
+                self.current_span(),
+            )]);
+        }
+        Err(vec![Diagnostic::error(
+            "expected assignment or if statement inside Rust if block",
+            self.current_span(),
+        )])
+    }
+
+    fn parse_if_statement(&mut self) -> Result<BodyStmt, Vec<Diagnostic>> {
+        self.expect(TokenKind::If, "expected if")?;
+        let condition_tokens = self.collect_expr_until_lbrace()?;
+        self.expect(TokenKind::LBrace, "expected '{' after if condition")?;
+        let then_branch = self.parse_statement_block()?;
+        let else_branch = if self.matches(&TokenKind::Else) {
+            self.expect(TokenKind::LBrace, "expected '{' after else")?;
+            self.parse_statement_block()?
+        } else {
+            Vec::new()
+        };
+
+        Ok(BodyStmt::If {
+            condition_rust: format_rust_expr(&condition_tokens),
+            condition_c: translate_expr_to_c(&condition_tokens, &self.locals)?,
+            then_branch,
+            else_branch,
+        })
+    }
+
+    fn parse_statement_block(&mut self) -> Result<Vec<BodyStmt>, Vec<Diagnostic>> {
+        let mut statements = Vec::new();
+        while !self.peek_kind_is(&TokenKind::RBrace) {
+            if self.peek().is_none() {
+                return Err(vec![Diagnostic::error(
+                    "expected '}' after Rust if block",
+                    self.previous_span(),
+                )]);
+            }
+            statements.push(self.parse_statement_in_block()?);
+        }
+        self.expect(TokenKind::RBrace, "expected '}' after Rust if block")?;
+        Ok(statements)
+    }
+
     fn parse_assignment(&mut self) -> Result<AssignStmt, Vec<Diagnostic>> {
         let (rust_name, name_span) = self.expect_local_ident("expected assignment target")?;
         let Some(local) = self.locals.get(&rust_name).cloned() else {
@@ -544,6 +683,35 @@ impl Parser {
         if expr_tokens.is_empty() {
             return Err(vec![Diagnostic::error(
                 "expected i32 expression in run body",
+                self.current_span(),
+            )]);
+        }
+
+        Ok(expr_tokens)
+    }
+
+    fn collect_expr_until_lbrace(&mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
+        let mut depth = 0usize;
+        let mut expr_tokens = Vec::new();
+
+        while let Some(token) = self.peek() {
+            match token.kind {
+                TokenKind::LBrace if depth == 0 => break,
+                TokenKind::LParen => {
+                    depth += 1;
+                    expr_tokens.push(self.advance().expect("peeked token"));
+                }
+                TokenKind::RParen => {
+                    depth = depth.saturating_sub(1);
+                    expr_tokens.push(self.advance().expect("peeked token"));
+                }
+                _ => expr_tokens.push(self.advance().expect("peeked token")),
+            }
+        }
+
+        if expr_tokens.is_empty() {
+            return Err(vec![Diagnostic::error(
+                "expected condition expression after if",
                 self.current_span(),
             )]);
         }
@@ -858,6 +1026,24 @@ mod tests {
     }
 
     #[test]
+    fn accepts_if_else_assigning_mutable_local() {
+        let output = compile(
+            "fn main() -> i32 { let mut x = 0; let flag = 1; if flag { x = 42; } else { x = 0; } x }",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.instructions >= 10);
+    }
+
+    #[test]
+    fn accepts_if_without_else_and_nested_if() {
+        compile("fn main() -> i32 { let mut x = 0; if 1 { if x + 1 { x = 42; } } return x; }")
+            .expect("compile");
+    }
+
+    #[test]
     fn preserves_interleaved_statement_order() {
         compile("fn main() -> i32 { let mut x = 1; x = 2; let y = x; y }").expect("compile");
         assert_eq!(
@@ -915,6 +1101,35 @@ mod tests {
     }
 
     #[test]
+    fn rejects_assignment_to_immutable_local_inside_if() {
+        let diagnostics = lint("fn main() -> i32 { let x = 1; if x { x = 2; } x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("immutable"));
+    }
+
+    #[test]
+    fn rejects_let_and_return_inside_if_blocks() {
+        let diagnostics = lint("fn main() -> i32 { let x = 1; if x { let y = 2; } x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("let declarations"));
+
+        let diagnostics = lint("fn main() -> i32 { let x = 1; if x { return x; } x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("return inside if"));
+    }
+
+    #[test]
+    fn rejects_tail_expression_if() {
+        let diagnostics = lint("fn main() -> i32 { if 1 { 2 } else { 3 } }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("expected assignment or if"));
+    }
+
+    #[test]
     fn rejects_unsupported_type_annotation() {
         let diagnostics = lint("fn main() -> i32 { let x: u32 = 1; x }");
         assert_eq!(diagnostics.len(), 1);
@@ -939,6 +1154,10 @@ mod tests {
         assert_eq!(
             format("fn main()->i32{let mut x=40;x=x+2;return x;}"),
             "fn main() -> i32 {\n    let mut x: i32 = 40;\n    x = x + 2;\n    x\n}\n"
+        );
+        assert_eq!(
+            format("fn main()->i32{let mut x=0;if x{x=x+1;}else{if 1{x=42;}}x}"),
+            "fn main() -> i32 {\n    let mut x: i32 = 0;\n    if x {\n        x = x + 1;\n    } else {\n        if 1 {\n            x = 42;\n        }\n    }\n    x\n}\n"
         );
     }
 
