@@ -27,6 +27,7 @@ const languageLoaders = {
   cpp: () => import("./pkg/cppmini/cppmini_wasm.js"),
   fortran: () => import("./pkg/fortranmini/fortranmini_wasm.js"),
   go: () => import("./pkg/gomini/gomini_wasm.js"),
+  objectivec: () => import("./pkg/objcmini/objcmini_wasm.js"),
   objectpascal: () => import("./pkg/pasmini/pasmini_wasm.js"),
   rust: () => import("./pkg/rustmini/rustmini_wasm.js"),
   swift: () => import("./pkg/swiftmini/swiftmini_wasm.js"),
@@ -305,6 +306,7 @@ function runCompiledProgram(languageId, instance, stdin) {
     languageId === "cpp" ||
     languageId === "fortran" ||
     languageId === "go" ||
+    languageId === "objectivec" ||
     languageId === "objectpascal" ||
     languageId === "rust" ||
     languageId === "swift"

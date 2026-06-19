@@ -152,6 +152,10 @@ fn get_language(language: &str) -> Result<Language, String> {
             info: gomini::language_info(),
             compile: gomini::compile,
         }),
+        "objectivec" | "objc" | "objcm" | "m" => Ok(Language {
+            info: objcmini::language_info(),
+            compile: objcmini::compile,
+        }),
         "objectpascal" | "delphi" | "pascal" | "pas" => Ok(Language {
             info: pasmini::language_info(),
             compile: pasmini::compile,
@@ -169,7 +173,7 @@ fn get_language(language: &str) -> Result<Language, String> {
             compile: tinybasic::compile,
         }),
         _ => Err(format!(
-            "unknown language '{language}'. supported languages: ada, assembly, brainfuck, c, cpp, fortran, go, objectpascal, rust, swift, tinybasic"
+            "unknown language '{language}'. supported languages: ada, assembly, brainfuck, c, cpp, fortran, go, objectivec, objectpascal, rust, swift, tinybasic"
         )),
     }
 }
@@ -206,7 +210,7 @@ fn print_diagnostics(path: &Path, diagnostics: &[Diagnostic]) {
 
 fn print_help() {
     println!(
-        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  ada\n  assembly\n  brainfuck\n  c\n  cpp\n  fortran\n  go\n  objectpascal\n  rust\n  swift\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
+        "wasmc\n\nUsage:\n  wasmc compile <language> <file> [-o <output-prefix>]\n\nLanguages:\n  ada\n  assembly\n  brainfuck\n  c\n  cpp\n  fortran\n  go\n  objectivec\n  objectpascal\n  rust\n  swift\n  tinybasic\n\nOutputs:\n  <prefix>.wasm\n  <prefix>.js"
     );
 }
 
@@ -410,6 +414,30 @@ mod tests {
         assert!(dir.join("answer.wasm").exists());
         let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
         assert!(js.contains("ObjectPascalProgram"));
+        assert!(js.contains("exitCode"));
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn compile_writes_objective_c_wasm_and_js() {
+        let dir = test_dir("objectivec");
+        let source = dir.join("answer.m");
+        fs::write(
+            &source,
+            "int run(void) {\n    @autoreleasepool {\n        // Objective-C comments are supported.\n        return 42;\n    }\n}\n",
+        )
+        .expect("write source");
+
+        compile_command(vec![
+            "objc".to_owned(),
+            source.to_string_lossy().into_owned(),
+        ])
+        .expect("compile objective-c");
+
+        assert!(dir.join("answer.wasm").exists());
+        let js = fs::read_to_string(dir.join("answer.js")).expect("read js");
+        assert!(js.contains("ObjectiveCProgram"));
         assert!(js.contains("exitCode"));
 
         let _ = fs::remove_dir_all(dir);

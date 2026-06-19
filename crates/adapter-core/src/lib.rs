@@ -10,6 +10,7 @@ pub fn adapter_for_language(info: &LanguageInfo, wasm_file_name: &str) -> Option
         "cpp" => Some(exit_code_adapter(info, wasm_file_name, "CppProgram")),
         "fortran" => Some(exit_code_adapter(info, wasm_file_name, "FortranProgram")),
         "go" => Some(exit_code_adapter(info, wasm_file_name, "GoProgram")),
+        "objectivec" => Some(exit_code_adapter(info, wasm_file_name, "ObjectiveCProgram")),
         "objectpascal" => Some(exit_code_adapter(
             info,
             wasm_file_name,
@@ -31,7 +32,7 @@ pub fn adapter_test_for_language(
     match normalized_language_id(&info.id).as_str() {
         "ada" | "assembly" => Some(exit_code_adapter_test(adapter_file_name)),
         "brainfuck" => Some(brainfuck_adapter_test(adapter_file_name, example)),
-        "c" | "cpp" | "fortran" | "go" | "objectpascal" | "rust" | "swift" => {
+        "c" | "cpp" | "fortran" | "go" | "objectivec" | "objectpascal" | "rust" | "swift" => {
             Some(exit_code_adapter_test(adapter_file_name))
         }
         "tinybasic" => Some(tinybasic_adapter_test(adapter_file_name, example)),
@@ -354,6 +355,17 @@ mod tests {
     }
 
     #[test]
+    fn generates_objective_c_adapter_and_test() {
+        let info = objective_c_info();
+        assert!(adapter_for_language(&info, "program.wasm")
+            .expect("adapter")
+            .contains("ObjectiveCProgram"));
+        assert!(adapter_test_for_language(&info, "program.js", None)
+            .expect("test")
+            .contains("exitCode"));
+    }
+
+    #[test]
     fn generates_rust_adapter_and_test() {
         let info = rust_info();
         assert!(adapter_for_language(&info, "program.wasm")
@@ -449,6 +461,16 @@ mod tests {
         LanguageInfo {
             id: "objectpascal".to_owned(),
             name: "Delphi/Object Pascal".to_owned(),
+            extensions: vec![],
+            capabilities: vec![],
+            docs: docs(),
+        }
+    }
+
+    fn objective_c_info() -> LanguageInfo {
+        LanguageInfo {
+            id: "objectivec".to_owned(),
+            name: "Objective-C".to_owned(),
             extensions: vec![],
             capabilities: vec![],
             docs: docs(),

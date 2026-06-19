@@ -56,6 +56,10 @@ package managers, or external link steps.
 - Assembly: ninth popular compiled language slice. The initial subset accepts
   a tiny x86-64/Intel-shaped `main:` or `run:` block with EAX immediate
   arithmetic and `ret`.
+- Objective-C: tenth popular compiled language slice. The initial subset
+  accepts one Foundation-free `int main(void)` or `int run(void)` with one
+  `return` expression, optional `@autoreleasepool`, C-family comments, and i32
+  arithmetic.
 
 ## Why C First
 
@@ -141,6 +145,19 @@ arithmetic compiled to the existing `run() -> i32` wasm contract. Later passes
 should add sections, more registers, memory operands, labels, jumps, and ABI
 shapes before approaching object-file or machine-code assembly behavior.
 
+## Why Objective-C Tenth
+
+Objective-C is the tenth language in the filtered compiled-to-binary order. It
+is a native-code C-family language, but practical Objective-C usually requires
+Clang-compatible preprocessing, headers, object files, an Objective-C runtime,
+selectors, classes, and Foundation or platform frameworks. A first browser
+compiler slice can still fit this repository's one-source-file model by
+accepting a Foundation-free integer entry function, preserving a small
+Objective-C syntax marker with optional `@autoreleasepool`, and compiling to
+the existing `run() -> i32` wasm contract. Later passes should add declarations
+and C statement support before approaching `@interface`, message sends, classes,
+ARC, or runtime behavior.
+
 ## Upstream Tests
 
 Only permissively licensed upstream tests should be downloaded dynamically by
@@ -213,6 +230,13 @@ downloads upstream NASM arithmetic examples, checks `global _start`, `mov`,
 `main:`/EAX smoke programs that fit the first Assembly subset. The upstream
 examples use Linux `_start`, memory operands, and syscall exits, so they are
 used as license/source markers rather than compiled directly.
+
+The Objective-C smoke script downloads `Kitware/CMake` at commit
+`258f92379f51f34449c40e870ab64eb68f60248d`, verifies its BSD-style license
+marker, downloads a tiny `.m` Objective-C mode fixture, checks `__OBJC__`,
+`int main()`, and `return 0;` markers, and compiles generated local
+Foundation-free `int main`/`int run` smoke programs that mirror the fixture
+shape while staying inside the first Objective-C subset.
 
 Future C passes can also evaluate `nlsandler/writing-a-c-compiler-tests`, which
 is MIT licensed and staged for incremental C compiler development. Broader

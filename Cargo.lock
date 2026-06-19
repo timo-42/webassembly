@@ -282,6 +282,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "88904434abc2901f197fe8cc55f0445e7ded921dba5911dad2e2b39b48e663c4"
 
 [[package]]
+name = "objcmini"
+version = "0.1.0"
+dependencies = [
+ "cmini",
+ "language-core",
+]
+
+[[package]]
+name = "objcmini-wasm"
+version = "0.1.0"
+dependencies = [
+ "adapter-core",
+ "language-core",
+ "objcmini",
+ "serde",
+ "serde-wasm-bindgen",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -556,6 +576,7 @@ dependencies = [
  "fortranmini",
  "gomini",
  "language-core",
+ "objcmini",
  "pasmini",
  "rustmini",
  "swiftmini",
