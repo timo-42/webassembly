@@ -3,6 +3,7 @@ use language_core::{
     LanguageInfo, LanguageLimitation, LanguageRuntimeContract, LimitationCategory,
     LimitationStatus, RuntimeExport, Span,
 };
+use std::collections::{BTreeMap, BTreeSet};
 use wasm_encoder::{
     CodeSection, ExportKind, ExportSection, Function, FunctionSection, Instruction, Module,
     TypeSection, ValType,
@@ -13,12 +14,13 @@ enum TokenKind {
     Int,
     Return,
     Ident(String),
-    Number(i32),
+    Number(i64),
     LParen,
     RParen,
     LBrace,
     RBrace,
     Semicolon,
+    Assign,
     Plus,
     Minus,
     Star,
@@ -32,8 +34,22 @@ struct Token {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+struct Program {
+    locals: Vec<String>,
+    statements: Vec<Stmt>,
+    return_expr: Expr,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stmt {
+    Decl { name: String, init: Expr },
+    Assign { name: String, value: Expr },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Expr {
     Number(i32),
+    Ident(String),
     UnaryMinus(Box<Expr>),
     Binary {
         op: BinaryOp,
@@ -79,23 +95,40 @@ pub fn examples() -> Vec<LanguageExample> {
             stdin: String::new(),
             expected_stdout: "47".to_owned(),
         },
+        LanguageExample {
+            id: "locals".to_owned(),
+            title: "Locals and assignment".to_owned(),
+            description: "Uses local int declarations, assignment, comments, and identifier expressions."
+                .to_owned(),
+            source: "int main(void) {\n  // locals are i32 values in v2.\n  int x = 40;\n  int y = 2;\n  x = x + y;\n  return x;\n}\n"
+                .to_owned(),
+            stdin: String::new(),
+            expected_stdout: "42".to_owned(),
+        },
     ]
 }
 
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
-        summary: "A first-pass C-to-WebAssembly compiler for one-file integer return programs."
-            .to_owned(),
-        description: "Compiles a deliberately small C subset directly into a WebAssembly binary. The first slice supports an int main function with a single return statement and signed 32-bit integer arithmetic, giving the project a real popular compiled language to expand in later passes."
+        summary: "A compact C-to-WebAssembly compiler for one-file integer programs.".to_owned(),
+        description: "Compiles a deliberately small C subset directly into a WebAssembly binary. The current slice supports an int main function with local int declarations, simple assignments, a final return statement, comments, and signed 32-bit integer arithmetic."
             .to_owned(),
         features: vec![
             LanguageFeature {
                 title: "C entry point".to_owned(),
-                description: "Accepts int main() or int main(void) with one return statement.".to_owned(),
+                description: "Accepts int main() or int main(void) with a straight-line function body.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Local integers".to_owned(),
+                description: "Supports int local declarations with initializers, assignments to existing locals, and identifier references in expressions.".to_owned(),
             },
             LanguageFeature {
                 title: "Integer expressions".to_owned(),
-                description: "Supports decimal i32 literals, parentheses, unary minus, and + - * / operators.".to_owned(),
+                description: "Supports decimal i32 literals, identifiers, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
+            },
+            LanguageFeature {
+                title: "C comments".to_owned(),
+                description: "Supports // line comments and /* block comments */ before compiling.".to_owned(),
             },
             LanguageFeature {
                 title: "Exit-code runtime".to_owned(),
@@ -106,16 +139,16 @@ fn language_docs() -> LanguageDocs {
             LanguageLimitation {
                 category: LimitationCategory::Syntax,
                 status: LimitationStatus::Partial,
-                title: "Single return statement".to_owned(),
-                description: "Only int main with one return expression is accepted.".to_owned(),
+                title: "Straight-line main only".to_owned(),
+                description: "Only int main with declarations, assignments, and one final return expression is accepted.".to_owned(),
                 full_language_behavior: "C supports declarations, control flow, multiple functions, types, initializers, and translation units.".to_owned(),
-                workaround: "Keep examples to one return expression until the next C feature pass adds statements and locals.".to_owned(),
+                workaround: "Keep examples to straight-line integer code until later C passes add control flow and functions.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
                 status: LimitationStatus::Partial,
                 title: "Only signed 32-bit int".to_owned(),
-                description: "All expression values are compiled as WebAssembly i32 operations.".to_owned(),
+                description: "All local variables and expression values are compiled as WebAssembly i32 operations.".to_owned(),
                 full_language_behavior: "C integer semantics include several widths, signedness rules, promotions, and implementation-defined behavior.".to_owned(),
                 workaround: "Use small integer examples that fit signed 32-bit arithmetic.".to_owned(),
             },
@@ -143,12 +176,12 @@ fn language_docs() -> LanguageDocs {
 }
 
 pub fn compile(source: &str) -> Result<CompileOutput, Vec<Diagnostic>> {
-    let expr = parse(source)?;
-    let wasm = emit_wasm(&expr);
+    let program = parse(source)?;
+    let wasm = emit_wasm(&program);
     Ok(CompileOutput {
         metadata: CompileMetadata {
             wasm_bytes: wasm.len(),
-            instructions: count_expr_nodes(&expr),
+            instructions: count_program_nodes(&program),
         },
         wasm,
         diagnostics: Vec::new(),
@@ -164,25 +197,26 @@ pub fn lint(source: &str) -> Vec<Diagnostic> {
 
 pub fn format(source: &str) -> String {
     match parse(source) {
-        Ok(expr) => format!(
-            "int main(void) {{\n  return {};\n}}\n",
-            format_expr(&expr, 0)
-        ),
+        Ok(program) => format_program(&program),
         Err(_) => source.trim().to_owned() + "\n",
     }
 }
 
-fn parse(source: &str) -> Result<Expr, Vec<Diagnostic>> {
+fn parse(source: &str) -> Result<Program, Vec<Diagnostic>> {
     let tokens = tokenize(source)?;
-    let mut parser = Parser { tokens, index: 0 };
-    let expr = parser.parse_program()?;
+    let mut parser = Parser {
+        tokens,
+        index: 0,
+        declared: BTreeSet::new(),
+    };
+    let program = parser.parse_program()?;
     if let Some(token) = parser.peek() {
         return Err(vec![Diagnostic::error(
             "unexpected tokens after end of main function",
             Some(token.span.clone()),
         )]);
     }
-    Ok(expr)
+    Ok(program)
 }
 
 fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
@@ -194,16 +228,49 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             continue;
         }
 
-        let kind = match ch {
-            '(' => TokenKind::LParen,
-            ')' => TokenKind::RParen,
-            '{' => TokenKind::LBrace,
-            '}' => TokenKind::RBrace,
-            ';' => TokenKind::Semicolon,
-            '+' => TokenKind::Plus,
-            '-' => TokenKind::Minus,
-            '*' => TokenKind::Star,
-            '/' => TokenKind::Slash,
+        match ch {
+            '/' if chars.peek().is_some_and(|(_, next)| *next == '/') => {
+                chars.next();
+                for (_, comment_ch) in chars.by_ref() {
+                    if comment_ch == '\n' {
+                        break;
+                    }
+                }
+                continue;
+            }
+            '/' if chars.peek().is_some_and(|(_, next)| *next == '*') => {
+                chars.next();
+                let mut previous_star = false;
+                let mut closed = false;
+                for (_, comment_ch) in chars.by_ref() {
+                    if previous_star && comment_ch == '/' {
+                        closed = true;
+                        break;
+                    }
+                    previous_star = comment_ch == '*';
+                }
+                if !closed {
+                    return Err(vec![Diagnostic::error(
+                        "unterminated block comment",
+                        Some(Span::point(offset)),
+                    )]);
+                }
+                continue;
+            }
+            _ => {}
+        }
+
+        let (kind, end) = match ch {
+            '(' => (TokenKind::LParen, offset + ch.len_utf8()),
+            ')' => (TokenKind::RParen, offset + ch.len_utf8()),
+            '{' => (TokenKind::LBrace, offset + ch.len_utf8()),
+            '}' => (TokenKind::RBrace, offset + ch.len_utf8()),
+            ';' => (TokenKind::Semicolon, offset + ch.len_utf8()),
+            '=' => (TokenKind::Assign, offset + ch.len_utf8()),
+            '+' => (TokenKind::Plus, offset + ch.len_utf8()),
+            '-' => (TokenKind::Minus, offset + ch.len_utf8()),
+            '*' => (TokenKind::Star, offset + ch.len_utf8()),
+            '/' => (TokenKind::Slash, offset + ch.len_utf8()),
             '0'..='9' => {
                 let mut end = offset + ch.len_utf8();
                 while let Some((next_offset, next_ch)) = chars.peek().copied() {
@@ -214,12 +281,18 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                     end = next_offset + next_ch.len_utf8();
                 }
                 let text = &source[offset..end];
-                let value = text.parse::<i32>().map_err(|_| {
+                let value = text.parse::<i64>().map_err(|_| {
                     vec![Diagnostic::error(
                         "integer literal is outside the signed 32-bit range",
                         Some(Span { start: offset, end }),
                     )]
                 })?;
+                if value > 2_147_483_648 {
+                    return Err(vec![Diagnostic::error(
+                        "integer literal is outside the signed 32-bit range",
+                        Some(Span { start: offset, end }),
+                    )]);
+                }
                 tokens.push(Token {
                     kind: TokenKind::Number(value),
                     span: Span { start: offset, end },
@@ -235,11 +308,12 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                     chars.next();
                     end = next_offset + next_ch.len_utf8();
                 }
-                match &source[offset..end] {
+                let kind = match &source[offset..end] {
                     "int" => TokenKind::Int,
                     "return" => TokenKind::Return,
                     value => TokenKind::Ident(value.to_owned()),
-                }
+                };
+                (kind, end)
             }
             _ => {
                 return Err(vec![Diagnostic::error(
@@ -251,10 +325,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
 
         tokens.push(Token {
             kind,
-            span: Span {
-                start: offset,
-                end: offset + ch.len_utf8(),
-            },
+            span: Span { start: offset, end },
         });
     }
 
@@ -264,10 +335,11 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
 struct Parser {
     tokens: Vec<Token>,
     index: usize,
+    declared: BTreeSet<String>,
 }
 
 impl Parser {
-    fn parse_program(&mut self) -> Result<Expr, Vec<Diagnostic>> {
+    fn parse_program(&mut self) -> Result<Program, Vec<Diagnostic>> {
         self.expect(TokenKind::Int, "expected 'int' before main")?;
         self.expect_ident("main")?;
         self.expect(TokenKind::LParen, "expected '(' after main")?;
@@ -277,22 +349,72 @@ impl Parser {
                 self.previous_span(),
             )]);
         }
-        if let Some(Token {
-            kind: TokenKind::Ident(name),
-            ..
-        }) = self.peek()
-        {
-            if name == "void" {
-                self.index += 1;
-            }
+        if self.peek_ident("void") {
+            self.index += 1;
         }
         self.expect(TokenKind::RParen, "expected ')' after main parameters")?;
         self.expect(TokenKind::LBrace, "expected '{' before function body")?;
+
+        let mut locals = Vec::new();
+        let mut statements = Vec::new();
+        while !self.peek_is(&TokenKind::Return) {
+            if self.peek_is(&TokenKind::RBrace) {
+                return Err(vec![Diagnostic::error(
+                    "expected final 'return' statement before end of main",
+                    self.current_span(),
+                )]);
+            }
+            let stmt = self.parse_statement()?;
+            if let Stmt::Decl { name, .. } = &stmt {
+                locals.push(name.clone());
+            }
+            statements.push(stmt);
+        }
+
         self.expect(TokenKind::Return, "expected 'return' statement")?;
-        let expr = self.parse_expr()?;
+        let return_expr = self.parse_expr()?;
         self.expect(TokenKind::Semicolon, "expected ';' after return expression")?;
         self.expect(TokenKind::RBrace, "expected '}' after function body")?;
-        Ok(expr)
+
+        Ok(Program {
+            locals,
+            statements,
+            return_expr,
+        })
+    }
+
+    fn parse_statement(&mut self) -> Result<Stmt, Vec<Diagnostic>> {
+        if self.matches(&TokenKind::Int) {
+            let (name, span) = self.expect_any_ident("expected local variable name")?;
+            if name == "void" {
+                return Err(vec![Diagnostic::error(
+                    "void is not a valid local variable name",
+                    Some(span),
+                )]);
+            }
+            if !self.declared.insert(name.clone()) {
+                return Err(vec![Diagnostic::error(
+                    format!("local variable '{name}' is already declared"),
+                    Some(span),
+                )]);
+            }
+            self.expect(TokenKind::Assign, "expected '=' in local declaration")?;
+            let init = self.parse_expr()?;
+            self.expect(TokenKind::Semicolon, "expected ';' after local declaration")?;
+            return Ok(Stmt::Decl { name, init });
+        }
+
+        let (name, span) = self.expect_any_ident("expected statement")?;
+        if !self.declared.contains(&name) {
+            return Err(vec![Diagnostic::error(
+                format!("assignment to undeclared local variable '{name}'"),
+                Some(span),
+            )]);
+        }
+        self.expect(TokenKind::Assign, "expected '=' in assignment")?;
+        let value = self.parse_expr()?;
+        self.expect(TokenKind::Semicolon, "expected ';' after assignment")?;
+        Ok(Stmt::Assign { name, value })
     }
 
     fn parse_expr(&mut self) -> Result<Expr, Vec<Diagnostic>> {
@@ -339,12 +461,35 @@ impl Parser {
 
     fn parse_unary(&mut self) -> Result<Expr, Vec<Diagnostic>> {
         if self.matches(&TokenKind::Minus) {
+            if self.consume_int32_min_operand() {
+                return Ok(Expr::Number(i32::MIN));
+            }
             return Ok(Expr::UnaryMinus(Box::new(self.parse_unary()?)));
         }
         if self.matches(&TokenKind::Plus) {
             return self.parse_unary();
         }
         self.parse_primary()
+    }
+
+    fn consume_int32_min_operand(&mut self) -> bool {
+        match self.peek().map(|token| &token.kind) {
+            Some(TokenKind::Number(2_147_483_648)) => {
+                self.index += 1;
+                true
+            }
+            Some(TokenKind::LParen) => {
+                let checkpoint = self.index;
+                self.index += 1;
+                if self.consume_int32_min_operand() && self.matches(&TokenKind::RParen) {
+                    true
+                } else {
+                    self.index = checkpoint;
+                    false
+                }
+            }
+            _ => false,
+        }
     }
 
     fn parse_primary(&mut self) -> Result<Expr, Vec<Diagnostic>> {
@@ -356,10 +501,31 @@ impl Parser {
         match self.advance() {
             Some(Token {
                 kind: TokenKind::Number(value),
-                ..
-            }) => Ok(Expr::Number(value)),
+                span,
+            }) => {
+                if value > i32::MAX as i64 {
+                    return Err(vec![Diagnostic::error(
+                        "integer literal is outside the signed 32-bit range",
+                        Some(span),
+                    )]);
+                }
+                Ok(Expr::Number(value as i32))
+            }
+            Some(Token {
+                kind: TokenKind::Ident(name),
+                span,
+            }) => {
+                if self.declared.contains(&name) {
+                    Ok(Expr::Ident(name))
+                } else {
+                    Err(vec![Diagnostic::error(
+                        format!("use of undeclared local variable '{name}'"),
+                        Some(span),
+                    )])
+                }
+            }
             Some(token) => Err(vec![Diagnostic::error(
-                "expected integer literal or parenthesized expression",
+                "expected integer literal, local variable, or parenthesized expression",
                 Some(token.span),
             )]),
             None => Err(vec![Diagnostic::error(
@@ -393,13 +559,35 @@ impl Parser {
         }
     }
 
+    fn expect_any_ident(&mut self, message: &str) -> Result<(String, Span), Vec<Diagnostic>> {
+        match self.advance() {
+            Some(Token {
+                kind: TokenKind::Ident(value),
+                span,
+            }) => Ok((value, span)),
+            Some(token) => Err(vec![Diagnostic::error(message, Some(token.span))]),
+            None => Err(vec![Diagnostic::error(message, self.previous_span())]),
+        }
+    }
+
     fn matches(&mut self, kind: &TokenKind) -> bool {
-        if self.peek().is_some_and(|token| token.kind == *kind) {
+        if self.peek_is(kind) {
             self.index += 1;
             true
         } else {
             false
         }
+    }
+
+    fn peek_is(&self, kind: &TokenKind) -> bool {
+        self.peek().is_some_and(|token| token.kind == *kind)
+    }
+
+    fn peek_ident(&self, expected: &str) -> bool {
+        self.peek().is_some_and(|token| match &token.kind {
+            TokenKind::Ident(name) => name == expected,
+            _ => false,
+        })
     }
 
     fn advance(&mut self) -> Option<Token> {
@@ -428,7 +616,14 @@ impl Parser {
     }
 }
 
-fn emit_wasm(expr: &Expr) -> Vec<u8> {
+fn emit_wasm(program: &Program) -> Vec<u8> {
+    let local_indices: BTreeMap<_, _> = program
+        .locals
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (name.as_str(), index as u32))
+        .collect();
+
     let mut module = Module::new();
 
     let mut types = TypeSection::new();
@@ -444,8 +639,15 @@ fn emit_wasm(expr: &Expr) -> Vec<u8> {
     module.section(&exports);
 
     let mut code = CodeSection::new();
-    let mut function = Function::new([]);
-    emit_expr(&mut function, expr);
+    let mut function = if program.locals.is_empty() {
+        Function::new([])
+    } else {
+        Function::new([(program.locals.len() as u32, ValType::I32)])
+    };
+    for statement in &program.statements {
+        emit_stmt(&mut function, statement, &local_indices);
+    }
+    emit_expr(&mut function, &program.return_expr, &local_indices);
     function.instruction(&Instruction::End);
     code.function(&function);
     module.section(&code);
@@ -453,19 +655,35 @@ fn emit_wasm(expr: &Expr) -> Vec<u8> {
     module.finish()
 }
 
-fn emit_expr(function: &mut Function, expr: &Expr) {
+fn emit_stmt(function: &mut Function, statement: &Stmt, local_indices: &BTreeMap<&str, u32>) {
+    match statement {
+        Stmt::Decl { name, init } => {
+            emit_expr(function, init, local_indices);
+            function.instruction(&Instruction::LocalSet(local_indices[name.as_str()]));
+        }
+        Stmt::Assign { name, value } => {
+            emit_expr(function, value, local_indices);
+            function.instruction(&Instruction::LocalSet(local_indices[name.as_str()]));
+        }
+    }
+}
+
+fn emit_expr(function: &mut Function, expr: &Expr, local_indices: &BTreeMap<&str, u32>) {
     match expr {
         Expr::Number(value) => {
             function.instruction(&Instruction::I32Const(*value));
         }
+        Expr::Ident(name) => {
+            function.instruction(&Instruction::LocalGet(local_indices[name.as_str()]));
+        }
         Expr::UnaryMinus(value) => {
             function.instruction(&Instruction::I32Const(0));
-            emit_expr(function, value);
+            emit_expr(function, value, local_indices);
             function.instruction(&Instruction::I32Sub);
         }
         Expr::Binary { op, left, right } => {
-            emit_expr(function, left);
-            emit_expr(function, right);
+            emit_expr(function, left, local_indices);
+            emit_expr(function, right, local_indices);
             let instruction = match op {
                 BinaryOp::Add => Instruction::I32Add,
                 BinaryOp::Sub => Instruction::I32Sub,
@@ -477,17 +695,49 @@ fn emit_expr(function: &mut Function, expr: &Expr) {
     }
 }
 
+fn count_program_nodes(program: &Program) -> usize {
+    program
+        .statements
+        .iter()
+        .map(|statement| match statement {
+            Stmt::Decl { init, .. } => 1 + count_expr_nodes(init),
+            Stmt::Assign { value, .. } => 1 + count_expr_nodes(value),
+        })
+        .sum::<usize>()
+        + count_expr_nodes(&program.return_expr)
+}
+
 fn count_expr_nodes(expr: &Expr) -> usize {
     match expr {
-        Expr::Number(_) => 1,
+        Expr::Number(_) | Expr::Ident(_) => 1,
         Expr::UnaryMinus(value) => 1 + count_expr_nodes(value),
         Expr::Binary { left, right, .. } => 1 + count_expr_nodes(left) + count_expr_nodes(right),
     }
 }
 
+fn format_program(program: &Program) -> String {
+    let mut output = String::from("int main(void) {\n");
+    for statement in &program.statements {
+        match statement {
+            Stmt::Decl { name, init } => {
+                output.push_str(&format!("  int {name} = {};\n", format_expr(init, 0)));
+            }
+            Stmt::Assign { name, value } => {
+                output.push_str(&format!("  {name} = {};\n", format_expr(value, 0)));
+            }
+        }
+    }
+    output.push_str(&format!(
+        "  return {};\n}}\n",
+        format_expr(&program.return_expr, 0)
+    ));
+    output
+}
+
 fn format_expr(expr: &Expr, parent_precedence: u8) -> String {
     match expr {
         Expr::Number(value) => value.to_string(),
+        Expr::Ident(name) => name.clone(),
         Expr::UnaryMinus(value) => {
             let inner = format_expr(value, 3);
             format!("-{inner}")
@@ -539,17 +789,75 @@ mod tests {
     }
 
     #[test]
-    fn reports_unsupported_statements() {
-        let diagnostics = lint("int main(void) { int x = 1; return x; }");
+    fn accepts_locals_assignments_and_comments() {
+        let output = compile(
+            "int main(void) {\n  // initialize locals\n  int x = 40;\n  int y = 2;\n  /* update x */\n  x = x + y;\n  return x;\n}\n",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.instructions >= 8);
+    }
+
+    #[test]
+    fn accepts_int32_min_literal() {
+        compile("int main(void) { return -2147483648; }").expect("compile");
+        compile("int main(void) { return -((2147483648)); }").expect("compile");
+    }
+
+    #[test]
+    fn rejects_positive_literal_outside_i32_range() {
+        let diagnostics = lint("int main(void) { return 2147483648; }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("signed 32-bit"));
+    }
+
+    #[test]
+    fn rejects_unsupported_statements() {
+        let diagnostics = lint("int main(void) { while (1) { return 1; } }");
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].severity, Severity::Error);
     }
 
     #[test]
+    fn rejects_use_before_declaration() {
+        let diagnostics = lint("int main(void) { int x = y; return x; }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_duplicate_declaration() {
+        let diagnostics = lint("int main(void) { int x = 1; int x = 2; return x; }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("already declared"));
+    }
+
+    #[test]
+    fn rejects_assignment_to_undeclared_local() {
+        let diagnostics = lint("int main(void) { x = 1; return x; }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn reports_unterminated_block_comment() {
+        let diagnostics = lint("int main(void) { /* no end return 1; }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("unterminated"));
+    }
+
+    #[test]
     fn formats_supported_programs() {
         assert_eq!(
-            format("int main(){return 5+6*7;}"),
-            "int main(void) {\n  return 5 + 6 * 7;\n}\n"
+            format("int main(){int x=40;int y=2;x=x+y;return x;}"),
+            "int main(void) {\n  int x = 40;\n  int y = 2;\n  x = x + y;\n  return x;\n}\n"
         );
     }
 
