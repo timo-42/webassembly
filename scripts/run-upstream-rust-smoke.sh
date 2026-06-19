@@ -46,6 +46,14 @@ if ! grep -q "MIT license" "$TMP_DIR/README.md" ||
 fi
 
 fetch_to "$BASE_URL/tests/ui/numbers-arithmetic/arith-unsigned.rs" "$TMP_DIR/arith-unsigned.rs"
+fetch_to "$BASE_URL/src/tools/clippy/tests/ui/let_and_return.rs" "$TMP_DIR/let_and_return.rs"
+fetch_to "$BASE_URL/src/tools/clippy/tests/ui/assign_ops.rs" "$TMP_DIR/assign_ops.rs"
+
+grep -q "let x = 5;" "$TMP_DIR/let_and_return.rs"
+grep -q "x + 1" "$TMP_DIR/let_and_return.rs"
+grep -q "return 1;" "$TMP_DIR/let_and_return.rs"
+grep -q "let mut a = 5;" "$TMP_DIR/assign_ops.rs"
+grep -q "a = a + 1;" "$TMP_DIR/assign_ops.rs"
 
 (
   cd "$ROOT"
@@ -86,12 +94,17 @@ SRC
   index=$((index + 1))
 done
 
-extra_cases=(
-  "47	return 5 + /* upstream smoke keeps comments covered */ 6 * 7;"
-  "42	return /* explicit return form */ 42;"
+local_cases=(
+  $'47\treturn 5 + /* upstream smoke keeps comments covered */ 6 * 7;'
+  $'42\treturn /* explicit return form */ 42;'
+  $'5\tlet x = 5;\n    x'
+  $'6\tlet x = 5;\n    x + 1'
+  $'6\tlet mut a = 5;\n    a = a + 1;\n    a'
+  $'42\tlet mut value: i32 = 40;\n    value = value + 2;\n    value'
+  $'2\tlet mut x = 1;\n    x = 2;\n    let y = x;\n    y'
 )
 
-for case in "${extra_cases[@]}"; do
+for case in "${local_cases[@]}"; do
   expected="${case%%	*}"
   body="${case#*	}"
   source="$TMP_DIR/extra_${index}.rs"
@@ -107,10 +120,10 @@ SRC
   )
   actual="$(node -e "const fs=require('fs'); WebAssembly.instantiate(fs.readFileSync('$output.wasm'), {}).then(({instance})=>console.log(instance.exports.run()))")"
   if [ "$actual" != "$expected" ]; then
-    echo "Rust extra smoke case failed: expected $expected, got $actual for $body" >&2
+    echo "Rust local smoke case failed: expected $expected, got $actual for $body" >&2
     exit 1
   fi
   index=$((index + 1))
 done
 
-echo "ran ${#CASES[@]} MIT/Apache-licensed upstream Rust arithmetic smoke cases from rust-lang/rust ${RUST_COMMIT}, plus ${#extra_cases[@]} local first-slice Rust cases"
+echo "ran ${#CASES[@]} MIT/Apache-licensed upstream Rust arithmetic smoke cases from rust-lang/rust ${RUST_COMMIT}, verified upstream let/assignment markers, plus ${#local_cases[@]} local Rust smoke cases"

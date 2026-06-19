@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use language_core::{
     CompileOutput, Diagnostic, LanguageDocs, LanguageExample, LanguageFeature, LanguageInfo,
     LanguageLimitation, LanguageRuntimeContract, LimitationCategory, LimitationStatus,
@@ -8,6 +10,8 @@ use language_core::{
 enum TokenKind {
     Pub,
     Fn,
+    Let,
+    Mut,
     Return,
     Ident(String),
     Number(i32),
@@ -18,6 +22,7 @@ enum TokenKind {
     Semicolon,
     Arrow,
     Colon,
+    Equals,
     Plus,
     Minus,
     Star,
@@ -52,22 +57,22 @@ pub fn examples() -> Vec<LanguageExample> {
             expected_stdout: "42".to_owned(),
         },
         LanguageExample {
-            id: "return-statement".to_owned(),
-            title: "Return statement".to_owned(),
-            description: "Uses Rust comments, return, and integer expression precedence.".to_owned(),
-            source: "pub fn main() -> i32 {\n    // Rust v1 keeps the body intentionally tiny.\n    return 5 + 6 * 7;\n}\n"
+            id: "let-mut-assignment".to_owned(),
+            title: "Let and assignment".to_owned(),
+            description: "Uses Rust comments, let bindings, mutable assignment, and a final expression."
+                .to_owned(),
+            source: "pub fn main() -> i32 {\n    // Rust v2 supports straight-line i32 locals.\n    let mut value: i32 = 40;\n    value = value + 2;\n    value\n}\n"
                 .to_owned(),
             stdin: String::new(),
-            expected_stdout: "47".to_owned(),
+            expected_stdout: "42".to_owned(),
         },
     ]
 }
 
 fn language_docs() -> LanguageDocs {
     LanguageDocs {
-        summary: "A first-pass Rust-to-WebAssembly compiler for one exported i32 function."
-            .to_owned(),
-        description: "Compiles a deliberately small Rust-shaped subset directly into a WebAssembly binary. The first slice accepts a single main or run function returning i32, with either a tail expression or a return statement."
+        summary: "A compact Rust-to-WebAssembly compiler for one exported i32 function.".to_owned(),
+        description: "Compiles a deliberately small Rust-shaped subset directly into a WebAssembly binary. The current slice accepts a single main or run function returning i32, straight-line i32 let bindings and assignments, and a final tail expression or return statement."
             .to_owned(),
         features: vec![
             LanguageFeature {
@@ -76,7 +81,11 @@ fn language_docs() -> LanguageDocs {
             },
             LanguageFeature {
                 title: "Integer expressions".to_owned(),
-                description: "Supports decimal i32 literals, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
+                description: "Supports decimal i32 literals, local identifiers, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Straight-line locals".to_owned(),
+                description: "Supports initialized let bindings, optional mut, optional : i32 annotations, and assignment only to mutable locals.".to_owned(),
             },
             LanguageFeature {
                 title: "Rust comments".to_owned(),
@@ -90,15 +99,15 @@ fn language_docs() -> LanguageDocs {
                 title: "One function item".to_owned(),
                 description: "Only a single main or run function returning i32 is accepted.".to_owned(),
                 full_language_behavior: "Rust supports crates, modules, use items, attributes, visibility, patterns, statements, functions, closures, traits, impls, generics, macros, async, unsafe, and much more.".to_owned(),
-                workaround: "Keep examples to one run function until later Rust passes add let bindings and statements.".to_owned(),
+                workaround: "Keep examples to one run function with straight-line let bindings until later Rust passes add control flow and richer items.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
                 status: LimitationStatus::Partial,
                 title: "Only i32 arithmetic".to_owned(),
-                description: "All expression values are compiled as WebAssembly i32 operations.".to_owned(),
+                description: "All locals and expression values are compiled as WebAssembly i32 operations.".to_owned(),
                 full_language_behavior: "Rust has strict static typing, integer widths and signedness, inference, ownership, borrowing, lifetimes, traits, and checked debug arithmetic behavior.".to_owned(),
-                workaround: "Use small i32 examples and avoid overflow-sensitive behavior.".to_owned(),
+                workaround: "Use small i32 examples and avoid overflow-sensitive behavior or non-i32 annotations.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Tooling,
@@ -125,7 +134,28 @@ fn language_docs() -> LanguageDocs {
 
 pub fn compile(source: &str) -> Result<CompileOutput, Vec<Diagnostic>> {
     let parsed = parse(source)?;
-    let c_source = format!("int main(void) {{ return {}; }}", parsed.c_expr);
+    let mut c_source = "int main(void) {".to_owned();
+    for statement in &parsed.body {
+        match statement {
+            BodyStmt::Let(declaration) => {
+                c_source.push_str(" int ");
+                c_source.push_str(&declaration.c_name);
+                c_source.push_str(" = ");
+                c_source.push_str(&declaration.c_expr);
+                c_source.push(';');
+            }
+            BodyStmt::Assign(assignment) => {
+                c_source.push(' ');
+                c_source.push_str(&assignment.c_name);
+                c_source.push_str(" = ");
+                c_source.push_str(&assignment.c_expr);
+                c_source.push(';');
+            }
+        }
+    }
+    c_source.push_str(" return ");
+    c_source.push_str(&parsed.result.c_expr);
+    c_source.push_str("; }");
     cmini::compile(&c_source)
 }
 
@@ -140,10 +170,31 @@ pub fn format(source: &str) -> String {
     match parse(source) {
         Ok(parsed) => {
             let visibility = if parsed.is_pub { "pub " } else { "" };
-            format!(
-                "{visibility}fn {}() -> i32 {{\n    {}\n}}\n",
-                parsed.function_name, parsed.rust_expr
-            )
+            let mut output = format!("{visibility}fn {}() -> i32 {{\n", parsed.function_name);
+            for statement in &parsed.body {
+                match statement {
+                    BodyStmt::Let(declaration) => {
+                        let mutability = if declaration.is_mut { "mut " } else { "" };
+                        output.push_str("    let ");
+                        output.push_str(mutability);
+                        output.push_str(&declaration.rust_name);
+                        output.push_str(": i32 = ");
+                        output.push_str(&declaration.rust_expr);
+                        output.push_str(";\n");
+                    }
+                    BodyStmt::Assign(assignment) => {
+                        output.push_str("    ");
+                        output.push_str(&assignment.rust_name);
+                        output.push_str(" = ");
+                        output.push_str(&assignment.rust_expr);
+                        output.push_str(";\n");
+                    }
+                }
+            }
+            output.push_str("    ");
+            output.push_str(&parsed.result.rust_expr);
+            output.push_str("\n}\n");
+            output
         }
         Err(_) => source.trim().to_owned() + "\n",
     }
@@ -153,13 +204,52 @@ pub fn format(source: &str) -> String {
 struct ParsedFunction {
     is_pub: bool,
     function_name: String,
+    body: Vec<BodyStmt>,
+    result: FinalExpr,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum BodyStmt {
+    Let(LetDecl),
+    Assign(AssignStmt),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LetDecl {
+    rust_name: String,
+    c_name: String,
+    is_mut: bool,
+    rust_expr: String,
+    c_expr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LocalInfo {
+    c_name: String,
+    is_mut: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AssignStmt {
+    rust_name: String,
+    c_name: String,
+    rust_expr: String,
+    c_expr: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FinalExpr {
     rust_expr: String,
     c_expr: String,
 }
 
 fn parse(source: &str) -> Result<ParsedFunction, Vec<Diagnostic>> {
     let tokens = tokenize(source)?;
-    let mut parser = Parser { tokens, index: 0 };
+    let mut parser = Parser {
+        tokens,
+        index: 0,
+        locals: BTreeMap::new(),
+    };
     let parsed = parser.parse_function()?;
     if let Some(token) = parser.peek() {
         return Err(vec![Diagnostic::error(
@@ -219,6 +309,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             '}' => TokenKind::RBrace,
             ';' => TokenKind::Semicolon,
             ':' => TokenKind::Colon,
+            '=' => TokenKind::Equals,
             '+' => TokenKind::Plus,
             '*' => TokenKind::Star,
             '/' => TokenKind::Slash,
@@ -273,6 +364,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                 let kind = match text {
                     "pub" => TokenKind::Pub,
                     "fn" => TokenKind::Fn,
+                    "let" => TokenKind::Let,
+                    "mut" => TokenKind::Mut,
                     "return" => TokenKind::Return,
                     _ => TokenKind::Ident(text.to_owned()),
                 };
@@ -307,6 +400,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
 struct Parser {
     tokens: Vec<Token>,
     index: usize,
+    locals: BTreeMap<String, LocalInfo>,
 }
 
 impl Parser {
@@ -320,23 +414,111 @@ impl Parser {
         self.expect_i32()?;
         self.expect(TokenKind::LBrace, "expected '{' before function body")?;
 
-        let has_return = self.matches(&TokenKind::Return);
-        let expr_tokens = self.collect_expr_tokens()?;
-        if has_return {
-            self.expect(TokenKind::Semicolon, "expected ';' after return expression")?;
-        } else {
-            self.matches(&TokenKind::Semicolon);
+        let mut body = Vec::new();
+        let mut result = None;
+
+        while !self.peek_kind_is(&TokenKind::RBrace) {
+            if self.peek().is_none() {
+                return Err(vec![Diagnostic::error(
+                    "expected Rust function body",
+                    self.previous_span(),
+                )]);
+            }
+
+            if self.peek_kind_is(&TokenKind::Let) {
+                body.push(BodyStmt::Let(self.parse_let_declaration()?));
+                continue;
+            }
+
+            if self.peek_assignment_start() {
+                body.push(BodyStmt::Assign(self.parse_assignment()?));
+                continue;
+            }
+
+            let has_return = self.matches(&TokenKind::Return);
+            let expr_tokens = self.collect_expr_tokens()?;
+            if has_return {
+                self.expect(TokenKind::Semicolon, "expected ';' after return expression")?;
+            } else {
+                self.matches(&TokenKind::Semicolon);
+            }
+
+            result = Some(FinalExpr {
+                rust_expr: format_rust_expr(&expr_tokens),
+                c_expr: translate_expr_to_c(&expr_tokens, &self.locals)?,
+            });
+            break;
         }
+
         self.expect(TokenKind::RBrace, "expected '}' after function body")?;
 
-        let rust_expr = format_rust_expr(&expr_tokens);
-        let c_expr = translate_expr_to_c(&expr_tokens)?;
+        let Some(result) = result else {
+            return Err(vec![Diagnostic::error(
+                "expected final i32 expression in Rust function body",
+                self.current_span(),
+            )]);
+        };
 
         Ok(ParsedFunction {
             is_pub,
             function_name,
-            rust_expr,
-            c_expr,
+            body,
+            result,
+        })
+    }
+
+    fn parse_let_declaration(&mut self) -> Result<LetDecl, Vec<Diagnostic>> {
+        self.expect(TokenKind::Let, "expected let declaration")?;
+        let is_mut = self.matches(&TokenKind::Mut);
+        let (rust_name, name_span) = self.expect_local_ident("expected local name after let")?;
+        if self.locals.contains_key(&rust_name) {
+            return Err(vec![Diagnostic::error(
+                format!("duplicate Rust local '{rust_name}'"),
+                Some(name_span),
+            )]);
+        }
+        if self.matches(&TokenKind::Colon) {
+            self.expect_i32()?;
+        }
+        self.expect(TokenKind::Equals, "expected '=' in let declaration")?;
+        let expr_tokens = self.collect_expr_tokens()?;
+        self.expect(TokenKind::Semicolon, "expected ';' after let declaration")?;
+
+        let c_name = format!("r{}", self.locals.len());
+        let declaration = LetDecl {
+            rust_name: rust_name.clone(),
+            c_name: c_name.clone(),
+            is_mut,
+            rust_expr: format_rust_expr(&expr_tokens),
+            c_expr: translate_expr_to_c(&expr_tokens, &self.locals)?,
+        };
+        self.locals.insert(rust_name, LocalInfo { c_name, is_mut });
+        Ok(declaration)
+    }
+
+    fn parse_assignment(&mut self) -> Result<AssignStmt, Vec<Diagnostic>> {
+        let (rust_name, name_span) = self.expect_local_ident("expected assignment target")?;
+        let Some(local) = self.locals.get(&rust_name).cloned() else {
+            return Err(vec![Diagnostic::error(
+                format!("assignment to undeclared Rust local '{rust_name}'"),
+                Some(name_span),
+            )]);
+        };
+        if !local.is_mut {
+            return Err(vec![Diagnostic::error(
+                format!("cannot assign to immutable Rust local '{rust_name}'"),
+                Some(name_span),
+            )]);
+        }
+        self.expect(TokenKind::Equals, "expected '=' in assignment")?;
+        let expr_tokens = self.collect_expr_tokens()?;
+        self.expect(TokenKind::Semicolon, "expected ';' after assignment")?;
+
+        Ok(AssignStmt {
+            rust_name,
+            c_name: local.c_name,
+            rust_expr: format_rust_expr(&expr_tokens),
+            c_expr: translate_expr_to_c(&expr_tokens, &self.locals)?,
         })
     }
 
@@ -386,6 +568,18 @@ impl Parser {
         }
     }
 
+    fn expect_local_ident(&mut self, message: &str) -> Result<(String, Span), Vec<Diagnostic>> {
+        match self.advance() {
+            Some(Token {
+                kind: TokenKind::Ident(value),
+                span,
+                ..
+            }) => Ok((value, span)),
+            Some(token) => Err(vec![Diagnostic::error(message, Some(token.span))]),
+            None => Err(vec![Diagnostic::error(message, self.previous_span())]),
+        }
+    }
+
     fn expect_entry_ident(&mut self) -> Result<String, Vec<Diagnostic>> {
         match self.advance() {
             Some(Token {
@@ -418,6 +612,26 @@ impl Parser {
         } else {
             false
         }
+    }
+
+    fn peek_kind_is(&self, kind: &TokenKind) -> bool {
+        self.peek().is_some_and(|token| token.kind == *kind)
+    }
+
+    fn peek_assignment_start(&self) -> bool {
+        matches!(
+            (self.tokens.get(self.index), self.tokens.get(self.index + 1)),
+            (
+                Some(Token {
+                    kind: TokenKind::Ident(_),
+                    ..
+                }),
+                Some(Token {
+                    kind: TokenKind::Equals,
+                    ..
+                })
+            )
+        )
     }
 
     fn advance(&mut self) -> Option<Token> {
@@ -494,12 +708,15 @@ fn format_rust_expr(tokens: &[Token]) -> String {
     output.trim().to_owned()
 }
 
-fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
-    validate_expr_syntax(tokens, "Rust")?;
+fn translate_expr_to_c(
+    tokens: &[Token],
+    locals: &BTreeMap<String, LocalInfo>,
+) -> Result<String, Vec<Diagnostic>> {
+    validate_expr_syntax(tokens, "Rust", locals)?;
     let mut output = String::new();
 
     for token in tokens {
-        match token.kind {
+        match &token.kind {
             TokenKind::Number(_) => output.push_str(&token.text),
             TokenKind::LParen => output.push('('),
             TokenKind::RParen => output.push(')'),
@@ -507,9 +724,13 @@ fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
             TokenKind::Minus => output.push('-'),
             TokenKind::Star => output.push('*'),
             TokenKind::Slash => output.push('/'),
+            TokenKind::Ident(value) => {
+                let local = locals.get(value).expect("validated identifier");
+                output.push_str(&local.c_name);
+            }
             _ => {
                 return Err(vec![Diagnostic::error(
-                    "unsupported token in Rust v1 expression",
+                    "unsupported token in Rust expression",
                     Some(token.span.clone()),
                 )]);
             }
@@ -519,25 +740,37 @@ fn translate_expr_to_c(tokens: &[Token]) -> Result<String, Vec<Diagnostic>> {
     Ok(output)
 }
 
-fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diagnostic>> {
+fn validate_expr_syntax(
+    tokens: &[Token],
+    language: &str,
+    locals: &BTreeMap<String, LocalInfo>,
+) -> Result<(), Vec<Diagnostic>> {
     let mut expect_operand = true;
     let mut depth = 0usize;
 
     for token in tokens {
-        match token.kind {
-            TokenKind::Number(_) => {
+        match &token.kind {
+            TokenKind::Number(_) | TokenKind::Ident(_) => {
                 if !expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected operator before value in {language} v1 expression"),
+                        format!("expected operator before value in {language} expression"),
                         Some(token.span.clone()),
                     )]);
+                }
+                if let TokenKind::Ident(value) = &token.kind {
+                    if !locals.contains_key(value) {
+                        return Err(vec![Diagnostic::error(
+                            format!("use of undeclared Rust local '{value}'"),
+                            Some(token.span.clone()),
+                        )]);
+                    }
                 }
                 expect_operand = false;
             }
             TokenKind::LParen => {
                 if !expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected operator before '(' in {language} v1 expression"),
+                        format!("expected operator before '(' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -546,13 +779,13 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             TokenKind::RParen => {
                 if expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected value before ')' in {language} v1 expression"),
+                        format!("expected value before ')' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
                 if depth == 0 {
                     return Err(vec![Diagnostic::error(
-                        format!("unmatched ')' in {language} v1 expression"),
+                        format!("unmatched ')' in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -563,7 +796,7 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
             TokenKind::Plus | TokenKind::Minus | TokenKind::Star | TokenKind::Slash => {
                 if expect_operand {
                     return Err(vec![Diagnostic::error(
-                        format!("expected value before operator in {language} v1 expression"),
+                        format!("expected value before operator in {language} expression"),
                         Some(token.span.clone()),
                     )]);
                 }
@@ -575,14 +808,14 @@ fn validate_expr_syntax(tokens: &[Token], language: &str) -> Result<(), Vec<Diag
 
     if depth > 0 {
         return Err(vec![Diagnostic::error(
-            format!("unclosed '(' in {language} v1 expression"),
+            format!("unclosed '(' in {language} expression"),
             tokens.last().map(|token| token.span.clone()),
         )]);
     }
 
     if expect_operand {
         return Err(vec![Diagnostic::error(
-            format!("expected value after operator in {language} v1 expression"),
+            format!("expected value after operator in {language} expression"),
             tokens.last().map(|token| token.span.clone()),
         )]);
     }
@@ -610,6 +843,30 @@ mod tests {
     }
 
     #[test]
+    fn accepts_let_bindings_and_identifier_expressions() {
+        let output =
+            compile("fn main() -> i32 { let x = 40; let y: i32 = 2; x + y }").expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.wasm_bytes > 0);
+    }
+
+    #[test]
+    fn accepts_mutable_assignments_and_return() {
+        compile("fn main() -> i32 { let mut x: i32 = 40; x = x + 2; return x; }").expect("compile");
+    }
+
+    #[test]
+    fn preserves_interleaved_statement_order() {
+        compile("fn main() -> i32 { let mut x = 1; x = 2; let y = x; y }").expect("compile");
+        assert_eq!(
+            format("fn main()->i32{let mut x=1;x=2;let y=x;y}"),
+            "fn main() -> i32 {\n    let mut x: i32 = 1;\n    x = 2;\n    let y: i32 = x;\n    y\n}\n"
+        );
+    }
+
+    #[test]
     fn rejects_wrong_function_name() {
         let diagnostics = lint("fn answer() -> i32 { 42 }");
         assert_eq!(diagnostics.len(), 1);
@@ -626,10 +883,62 @@ mod tests {
     }
 
     #[test]
+    fn rejects_use_before_declaration() {
+        let diagnostics = lint("fn main() -> i32 { let x = y + 1; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_duplicate_local_declaration() {
+        let diagnostics = lint("fn main() -> i32 { let x = 1; let x = 2; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("duplicate"));
+    }
+
+    #[test]
+    fn rejects_assignment_to_undeclared_local() {
+        let diagnostics = lint("fn main() -> i32 { x = 2; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("undeclared"));
+    }
+
+    #[test]
+    fn rejects_assignment_to_immutable_local() {
+        let diagnostics = lint("fn main() -> i32 { let x = 1; x = 2; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("immutable"));
+    }
+
+    #[test]
+    fn rejects_unsupported_type_annotation() {
+        let diagnostics = lint("fn main() -> i32 { let x: u32 = 1; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("i32"));
+    }
+
+    #[test]
+    fn rejects_statement_after_return() {
+        let diagnostics = lint("fn main() -> i32 { return 1; let x = 2; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("}"));
+    }
+
+    #[test]
     fn formats_supported_functions() {
         assert_eq!(
             format("pub fn run()->i32{return 5+6*7;}"),
             "pub fn run() -> i32 {\n    5 + 6 * 7\n}\n"
+        );
+        assert_eq!(
+            format("fn main()->i32{let mut x=40;x=x+2;return x;}"),
+            "fn main() -> i32 {\n    let mut x: i32 = 40;\n    x = x + 2;\n    x\n}\n"
         );
     }
 

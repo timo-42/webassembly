@@ -8,7 +8,7 @@ browser without a backend service.
 ## Current Milestone
 
 The current languages are Brainfuck, Tiny BASIC, a second-pass C subset, a
-second-pass C++ subset, a second-pass Delphi/Object Pascal subset, a first-pass
+second-pass C++ subset, a second-pass Delphi/Object Pascal subset, a second-pass
 Rust subset, a first-pass Go subset, a first-pass Swift subset, a first-pass
 Ada subset, a first-pass Fortran subset, a first-pass Assembly subset, and a
 first-pass Objective-C subset.
@@ -389,11 +389,14 @@ compatibility modes.
 
 ## Rust
 
-Rust v1 supports a deliberately small exported-function subset:
+Rust v2 supports a deliberately small exported-function subset:
 
 - `fn main() -> i32` and `pub fn main() -> i32`
 - `fn run() -> i32` and `pub fn run() -> i32`
-- a body containing either one tail expression or `return expr;`
+- initialized `let` bindings with optional `mut` and optional `: i32`
+- `name = expr;` assignment to mutable locals
+- identifier references in expressions
+- one final tail expression or `return expr;`
 - signed 32-bit decimal integer literals
 - parentheses, unary `+` and `-`, and binary `+ - * /`
 - `//` line comments and `/* block comments */`
@@ -403,10 +406,11 @@ Generated Rust modules export:
 - `run() -> i32`
 
 Source functions named `main` or `run` both compile to the exported wasm
-`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This first
-slice does not support Cargo, crates, modules, `use`, `let`, `mut`, `if`, loops,
-macros, traits, generics, ownership analysis, borrow checking, `core`, `std`,
-panic behavior, or allocators.
+`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This slice
+does not support Cargo, crates, modules, `use`, patterns beyond local
+identifiers, non-`i32` locals, `if`, loops, blocks, macros, traits, generics,
+ownership analysis, borrow checking, references, `core`, `std`, panic behavior,
+or allocators.
 
 ## Go
 

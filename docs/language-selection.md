@@ -42,9 +42,11 @@ package managers, or external link steps.
   optional `var` declarations for integer variables, straight-line `:=`
   assignments, one final `Halt(expr)` or `Exit(expr)` statement, identifier
   expressions, i32 arithmetic, Pascal `div`, and Pascal comment forms.
-- Rust: fourth popular compiled language slice. The initial subset accepts a
-  single `fn main() -> i32` or `fn run() -> i32` item, a tail expression or
-  `return expr;`, comments, and i32 arithmetic.
+- Rust: fourth popular compiled language slice, now in its second feature pass.
+  The current subset accepts a single `fn main() -> i32` or `fn run() -> i32`
+  item, initialized `let` bindings with optional `mut` and optional `: i32`,
+  assignment to mutable locals, identifier expressions, a final tail expression
+  or `return expr;`, comments, and i32 arithmetic.
 - Go: fifth popular compiled language slice. The initial subset accepts
   `package main`, one `func main() int` or `func run() int`, comments, and i32
   arithmetic in a single `return` expression.
@@ -96,9 +98,9 @@ Rust is the fourth language in the filtered compiled-to-binary order and is a
 native-code systems language with strong current adoption. A first browser
 compiler slice can avoid Cargo, crates, ownership, borrowing, and standard
 library concerns by accepting one integer-returning function and compiling it to
-the repository's existing `run() -> i32` wasm runtime contract. Later passes
-should add `let` bindings and simple statements before approaching ownership or
-trait semantics.
+the repository's existing `run() -> i32` wasm runtime contract. The second pass
+adds straight-line `let` bindings and mutable assignment before approaching
+control flow, ownership, borrowing, or trait semantics.
 
 ## Why Go Fifth
 
@@ -202,9 +204,9 @@ validation.
 The Rust smoke script downloads `rust-lang/rust` at commit
 `c55fad5a9048ad0f7cff2a4867a297647af9392b`, verifies its MIT/Apache-2.0 license
 files, downloads an upstream arithmetic UI test, extracts only simple
-`assert_eq!` division cases that fit the first Rust subset, and compiles
-generated local `fn main() -> i32` programs from a temporary directory outside
-the repository.
+`assert_eq!` division cases, checks Clippy UI-test markers for `let`, mutable
+assignment, and explicit `return`, and compiles generated local
+`fn main() -> i32` programs from a temporary directory outside the repository.
 
 The Go smoke script downloads `golang/go` at commit
 `6d1bcd100967062e45b4f0df2daebcf6df7a02d4`, verifies its BSD-style license,
