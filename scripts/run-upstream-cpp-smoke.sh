@@ -93,6 +93,8 @@ if ! grep -q "The MIT License" "$TMP_DIR/algorithms-cpp-LICENSE" ||
 fi
 
 fetch_to "$ALGORITHMS_CPP_BASE_URL/math/binary_exponent.cpp" "$TMP_DIR/binary_exponent.cpp"
+fetch_to "$ALGORITHMS_CPP_BASE_URL/math/eratosthenes.cpp" "$TMP_DIR/eratosthenes.cpp"
+fetch_to "$ALGORITHMS_CPP_BASE_URL/numerical_methods/babylonian_method.cpp" "$TMP_DIR/babylonian_method.cpp"
 grep -q "int res = 1;" "$TMP_DIR/binary_exponent.cpp" || {
   echo "TheAlgorithms binary_exponent local declaration marker missing" >&2
   exit 1
@@ -107,6 +109,18 @@ grep -q "a = a \\* a;" "$TMP_DIR/binary_exponent.cpp" || {
 }
 grep -q "return res;" "$TMP_DIR/binary_exponent.cpp" || {
   echo "TheAlgorithms binary_exponent return marker missing" >&2
+  exit 1
+}
+grep -q "auto max = 10000;" "$TMP_DIR/eratosthenes.cpp" || {
+  echo "TheAlgorithms eratosthenes auto declaration marker missing" >&2
+  exit 1
+}
+grep -q "auto testcase1 = 125348;" "$TMP_DIR/babylonian_method.cpp" || {
+  echo "TheAlgorithms babylonian_method first auto testcase marker missing" >&2
+  exit 1
+}
+grep -q "auto testcase2 = 752080;" "$TMP_DIR/babylonian_method.cpp" || {
+  echo "TheAlgorithms babylonian_method second auto testcase marker missing" >&2
   exit 1
 }
 
@@ -143,8 +157,9 @@ LOCAL_CASES=(
   $'3\tint first_variable = 1;\n  int second_variable = 2;\n  return first_variable + second_variable;'
   $'2\tint var0 = 0;\n  var0 = 2;\n  return var0;'
   $'5\t// keyword prefixes are valid identifiers.\n  int return_val = 3;\n  int void2 = 2;\n  return return_val + void2;'
+  $'42\t// C++ v3 infers auto locals as i32 values.\n  auto base = 40;\n  auto delta = 2;\n  return base + delta;'
   $'42\tint x = 40;\n  int y = 2;\n  if (y) {\n    x = x + y;\n  }\n  return x;'
-  $'5\tint x = 5;\n  if (0) {\n    x = 3;\n  } else {\n    x = 5;\n  }\n  return x;'
+  $'5\tauto x = 5;\n  if (0) {\n    x = 3;\n  } else {\n    x = 5;\n  }\n  return x;'
 )
 
 index=0
@@ -171,4 +186,4 @@ SRC
   index=$((index + 1))
 done
 
-echo "verified MIT-licensed TheAlgorithms C++ markers from ${ALGORITHMS_CPP_COMMIT} and nlsandler C local-variable markers as C++ from ${NLSANDLER_COMMIT}; ran ${#LOCAL_CASES[@]} local declaration/comment/if smoke cases"
+echo "verified MIT-licensed TheAlgorithms C++ declaration/auto markers from ${ALGORITHMS_CPP_COMMIT} and nlsandler C local-variable markers as C++ from ${NLSANDLER_COMMIT}; ran ${#LOCAL_CASES[@]} local declaration/comment/if/auto smoke cases"

@@ -7,8 +7,8 @@ browser without a backend service.
 
 ## Current Milestone
 
-The current languages are Brainfuck, Tiny BASIC, a second-pass C subset, a
-second-pass C++ subset, a second-pass Delphi/Object Pascal subset, a second-pass
+The current languages are Brainfuck, Tiny BASIC, a third-pass C subset, a
+third-pass C++ subset, a second-pass Delphi/Object Pascal subset, a second-pass
 Rust subset, a second-pass Go subset, a second-pass Swift subset, a second-pass
 Ada subset, a second-pass Fortran subset, a second-pass Assembly subset, and a
 second-pass Objective-C subset.
@@ -351,10 +351,11 @@ libc, or linking.
 
 ## C++
 
-C++ v2 supports a deliberately small C++ subset:
+C++ v3 supports a deliberately small C++ subset:
 
 - `int main()` and `int main(void)`
 - local `int name = expr;` declarations
+- local `auto name = expr;` declarations inferred as i32 values
 - `name = expr;` assignments to existing locals
 - braced `if (expr) { ... }` statements with optional `else { ... }`
 - a final `return expr;` statement
@@ -368,10 +369,11 @@ Generated C++ modules export:
 - `run() -> i32`
 
 The JavaScript adapter returns `{ exitCode }` from `run()`. This slice is still
-intentionally C-compatible; it does not support namespaces, classes, templates,
-overloads, references, exceptions, declarations without initializers, control
-flow beyond braced `if`/`else`, includes, macros, `iostream`, or the standard
-library.
+mostly C-compatible with a tiny `auto` declaration surface; it does not support
+namespaces, classes, templates, overloads, references, exceptions, declarations
+without initializers, `const auto`, `auto` returns or parameters, braced
+initializers, control flow beyond braced `if`/`else`, includes, macros,
+`iostream`, or the standard library.
 
 ## Delphi/Object Pascal
 

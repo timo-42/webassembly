@@ -336,7 +336,7 @@ mod tests {
         let source = dir.join("answer.cpp");
         fs::write(
             &source,
-            "int main() {\n  // C++ comments, locals, and C-compatible if are supported.\n  int x = 40;\n  if (x) {\n    x = x + 2;\n  }\n  return x;\n}\n",
+            "int main() {\n  // C++ comments, auto locals, and C-compatible if are supported.\n  auto x = 40;\n  if (x) {\n    x = x + 2;\n  }\n  return x;\n}\n",
         )
         .expect("write source");
 
