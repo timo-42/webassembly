@@ -10,7 +10,7 @@ browser without a backend service.
 The current languages are Brainfuck, Tiny BASIC, a second-pass C subset, a
 second-pass C++ subset, a second-pass Delphi/Object Pascal subset, a second-pass
 Rust subset, a second-pass Go subset, a second-pass Swift subset, a second-pass
-Ada subset, a second-pass Fortran subset, a first-pass Assembly subset, and a
+Ada subset, a second-pass Fortran subset, a second-pass Assembly subset, and a
 first-pass Objective-C subset.
 
 Implemented Brainfuck capabilities:
@@ -279,14 +279,12 @@ backend path still lowers through the C subset, which does not have `%` support.
 
 ## Assembly
 
-Assembly v1 supports a deliberately small x86-64/Intel-shaped source subset:
+Assembly v2 supports a deliberately small x86-64/Intel-shaped source subset:
 
 - optional `global main`, `global run`, `.globl main`, or `.globl run`
 - exactly one `main:` or `run:` entry label
-- `mov eax, imm`
-- `add eax, imm`
-- `sub eax, imm`
-- `imul eax, imm`
+- `mov eax, imm`, `mov ebx, imm`, and register-to-register `mov`
+- `add`, `sub`, and `imul` on `eax` or `ebx` with an immediate or supported register source
 - `ret`
 - signed 32-bit decimal immediates
 - `;` and `#` line comments
@@ -295,11 +293,11 @@ Generated Assembly modules export:
 
 - `run() -> i32`
 
-The JavaScript adapter returns `{ exitCode }` from `run()`. This first slice
-models EAX as a WebAssembly i32 local; it does not parse full NASM or GAS
-syntax, object files, sections, relocations, stack frames, memory operands,
-flags, branches, calls, other registers, ABI behavior, or machine-code
-encoding.
+The JavaScript adapter returns `{ exitCode }` from `run()`. This subset models
+EAX and EBX as WebAssembly i32 locals and returns EAX at `ret`; it does not
+parse full NASM or GAS syntax, object files, sections, relocations, stack
+frames, memory operands, flags, branches, calls, other registers, ABI behavior,
+or machine-code encoding.
 
 ## Fortran
 

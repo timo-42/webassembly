@@ -248,7 +248,7 @@ mod tests {
         let source = dir.join("answer.asm");
         fs::write(
             &source,
-            "global main\nmain:\n  ; Assembly comments are supported.\n  mov eax, 42\n  ret\n",
+            "global main\nmain:\n  ; Assembly comments are supported.\n  mov eax, 40\n  mov ebx, 2\n  add eax, ebx\n  ret\n",
         )
         .expect("write source");
 
