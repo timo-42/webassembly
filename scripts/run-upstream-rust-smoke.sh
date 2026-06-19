@@ -48,12 +48,19 @@ fi
 fetch_to "$BASE_URL/tests/ui/numbers-arithmetic/arith-unsigned.rs" "$TMP_DIR/arith-unsigned.rs"
 fetch_to "$BASE_URL/src/tools/clippy/tests/ui/let_and_return.rs" "$TMP_DIR/let_and_return.rs"
 fetch_to "$BASE_URL/src/tools/clippy/tests/ui/assign_ops.rs" "$TMP_DIR/assign_ops.rs"
+fetch_to "$BASE_URL/src/tools/clippy/tests/ui/if_same_then_else.rs" "$TMP_DIR/if_same_then_else.rs"
+fetch_to "$BASE_URL/src/tools/clippy/tests/ui/needless_else.rs" "$TMP_DIR/needless_else.rs"
 
 grep -q "let x = 5;" "$TMP_DIR/let_and_return.rs"
 grep -q "x + 1" "$TMP_DIR/let_and_return.rs"
 grep -q "return 1;" "$TMP_DIR/let_and_return.rs"
 grep -q "let mut a = 5;" "$TMP_DIR/assign_ops.rs"
 grep -q "a = a + 1;" "$TMP_DIR/assign_ops.rs"
+grep -q "if true {" "$TMP_DIR/if_same_then_else.rs"
+grep -q "} else {" "$TMP_DIR/if_same_then_else.rs"
+grep -q "let _ = if true { 42 } else { 42 };" "$TMP_DIR/if_same_then_else.rs"
+grep -q "if b {" "$TMP_DIR/needless_else.rs"
+grep -q "let _ = if b { 1 } else { 2 };" "$TMP_DIR/needless_else.rs"
 
 (
   cd "$ROOT"
@@ -102,6 +109,9 @@ local_cases=(
   $'6\tlet mut a = 5;\n    a = a + 1;\n    a'
   $'42\tlet mut value: i32 = 40;\n    value = value + 2;\n    value'
   $'2\tlet mut x = 1;\n    x = 2;\n    let y = x;\n    y'
+  $'42\tlet mut value: i32 = 40;\n    if 1 {\n        value = value + 2;\n    }\n    value'
+  $'42\tlet mut value: i32 = 40;\n    if value {\n        value = value + 2;\n    } else {\n        value = 0;\n    }\n    value'
+  $'42\tlet mut value: i32 = 40;\n    if 0 {\n        value = 0;\n    } else {\n        value = value + 2;\n    }\n    return value;'
 )
 
 for case in "${local_cases[@]}"; do
@@ -126,4 +136,4 @@ SRC
   index=$((index + 1))
 done
 
-echo "ran ${#CASES[@]} MIT/Apache-licensed upstream Rust arithmetic smoke cases from rust-lang/rust ${RUST_COMMIT}, verified upstream let/assignment markers, plus ${#local_cases[@]} local Rust smoke cases"
+echo "ran ${#CASES[@]} MIT/Apache-licensed upstream Rust arithmetic smoke cases from rust-lang/rust ${RUST_COMMIT}, verified upstream let/assignment/if markers, plus ${#local_cases[@]} local Rust smoke cases"
