@@ -9,7 +9,7 @@ browser without a backend service.
 
 The current languages are Brainfuck, Tiny BASIC, a second-pass C subset, a
 second-pass C++ subset, a second-pass Delphi/Object Pascal subset, a second-pass
-Rust subset, a first-pass Go subset, a first-pass Swift subset, a first-pass
+Rust subset, a second-pass Go subset, a first-pass Swift subset, a first-pass
 Ada subset, a first-pass Fortran subset, a first-pass Assembly subset, and a
 first-pass Objective-C subset.
 
@@ -414,11 +414,15 @@ or allocators.
 
 ## Go
 
-Go v1 supports a deliberately small package subset:
+Go v2 supports a deliberately small package subset:
 
 - exactly `package main`
 - `func main() int` and `func run() int`
-- exactly one `return expr` statement in the function body
+- initialized `var name int = expr` declarations
+- short `name := expr` declarations
+- `name = expr` assignments to existing locals
+- identifier references in expressions
+- one final `return expr` statement in the function body
 - signed 32-bit decimal integer literals
 - parentheses, unary `+` and `-`, and binary `+ - * /`
 - `//` line comments and `/* block comments */`
@@ -428,10 +432,12 @@ Generated Go modules export:
 - `run() -> i32`
 
 Source functions named `main` or `run` both compile to the exported wasm
-`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This first
-slice does not support imports, modules, packages other than `main`, variable
-declarations, statements beyond `return`, methods, interfaces, generics,
-goroutines, channels, the standard library, or the Go runtime.
+`run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This slice
+does not support imports, modules, packages other than `main`, declarations
+beyond simple initialized integer locals, uninitialized locals, constants,
+multiple assignment, non-`int` local types, control flow, calls, methods,
+interfaces, generics, goroutines, channels, the standard library, or the Go
+runtime.
 
 ## Swift
 

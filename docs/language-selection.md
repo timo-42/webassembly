@@ -47,9 +47,11 @@ package managers, or external link steps.
   item, initialized `let` bindings with optional `mut` and optional `: i32`,
   assignment to mutable locals, identifier expressions, a final tail expression
   or `return expr;`, comments, and i32 arithmetic.
-- Go: fifth popular compiled language slice. The initial subset accepts
-  `package main`, one `func main() int` or `func run() int`, comments, and i32
-  arithmetic in a single `return` expression.
+- Go: fifth popular compiled language slice, now in its second feature pass.
+  The current subset accepts `package main`, one `func main() int` or
+  `func run() int`, initialized `var name int = expr` declarations, short
+  `name := expr` declarations, assignment to existing locals, identifier
+  expressions, one final `return expr`, comments, and i32 arithmetic.
 - Swift: sixth popular compiled language slice. The initial subset accepts one
   `func main() -> Int32` or `func run() -> Int32`, a tail expression or
   `return expr`, comments, and i32 arithmetic.
@@ -108,8 +110,9 @@ Go is the fifth language in the filtered compiled-to-binary order and still
 fits the repository's browser compiler constraint once imports, modules,
 packages beyond `main`, and runtime services are set aside. A first slice can
 treat Go as one `package main` file with one integer-returning function and
-reuse the existing `run() -> i32` wasm contract while postponing declarations,
-statements, and the standard library.
+reuse the existing `run() -> i32` wasm contract. The second pass adds
+straight-line local declarations and assignments while postponing control flow,
+imports, calls, and the standard library.
 
 ## Why Swift Sixth
 
@@ -211,8 +214,9 @@ assignment, and explicit `return`, and compiles generated local
 The Go smoke script downloads `golang/go` at commit
 `6d1bcd100967062e45b4f0df2daebcf6df7a02d4`, verifies its BSD-style license,
 downloads `test/ken/divconst.go`, extracts constant divisors from the upstream
-integer-division test, and compiles generated local `package main` programs
-that exercise those same divisors within the first Go subset.
+integer-division test, checks upstream variable, short declaration, assignment,
+return, and arithmetic markers, and compiles generated local `package main`
+programs that exercise compatible divisor and local-variable cases.
 
 The Swift smoke script downloads `swiftlang/swift` at commit
 `5b92e5c57d0058648761c5de01b7174f00337831`, verifies its Apache-2.0 license,
