@@ -218,6 +218,14 @@ The website loads the compiler WASM packages locally, vendors WABT locally for
 WAT conversion, and has no CDN runtime dependency. Upload the contents of
 `dist/` to any static webserver.
 
+GitHub Pages is deployed from the `Deploy GitHub Pages` workflow. In the
+repository settings, set Pages to use GitHub Actions as the source. Pushes to
+`main` publish the generated `dist/` artifact to:
+
+```text
+https://timo-42.github.io/webassembly/
+```
+
 ## Browser API
 
 The `adamini-wasm`, `asmmini-wasm`, `brainfuck-wasm`, `cmini-wasm`,

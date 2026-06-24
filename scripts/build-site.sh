@@ -99,6 +99,7 @@ wasm-bindgen \
   target/wasm32-unknown-unknown/debug/tinybasic_wasm.wasm
 
 cp site/index.html site/styles.css site/app.js dist/
+touch dist/.nojekyll
 cp node_modules/wabt/index.js dist/vendor/wabt/index.js
 find node_modules/wabt -maxdepth 1 -name '*.wasm' -exec cp {} dist/vendor/wabt/ \;
 
