@@ -437,13 +437,14 @@ borrow checking, references, `core`, `std`, panic behavior, or allocators.
 
 ## Go
 
-Go v2 supports a deliberately small package subset:
+Go v3 supports a deliberately small package subset:
 
 - exactly `package main`
 - `func main() int` and `func run() int`
 - initialized `var name int = expr` declarations
 - short `name := expr` declarations
 - `name = expr` assignments to existing locals
+- statement-level `if expr { ... }` blocks with optional `else { ... }`
 - identifier references in expressions
 - one final `return expr` statement in the function body
 - signed 32-bit decimal integer literals
@@ -458,9 +459,9 @@ Source functions named `main` or `run` both compile to the exported wasm
 `run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This slice
 does not support imports, modules, packages other than `main`, declarations
 beyond simple initialized integer locals, uninitialized locals, constants,
-multiple assignment, non-`int` local types, control flow, calls, methods,
-interfaces, generics, goroutines, channels, the standard library, or the Go
-runtime.
+multiple assignment, non-`int` local types, declarations or returns inside
+`if` blocks, comparisons, loops, calls, methods, interfaces, generics,
+goroutines, channels, the standard library, or the Go runtime.
 
 ## Swift
 

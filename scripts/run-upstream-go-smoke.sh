@@ -47,6 +47,9 @@ fi
 fetch_to "$BASE_URL/test/ken/simpvar.go" "$TMP_DIR/simpvar.go"
 fetch_to "$BASE_URL/test/return.go" "$TMP_DIR/return.go"
 fetch_to "$BASE_URL/test/codegen/arithmetic.go" "$TMP_DIR/arithmetic.go"
+fetch_to "$BASE_URL/test/if.go" "$TMP_DIR/if.go"
+fetch_to "$BASE_URL/test/syntax/else.go" "$TMP_DIR/syntax-else.go"
+fetch_to "$BASE_URL/test/syntax/if.go" "$TMP_DIR/syntax-if.go"
 
 grep -Fq $'var\tx,y\tint;' "$TMP_DIR/simpvar.go"
 grep -Fq "x = x+y;" "$TMP_DIR/simpvar.go"
@@ -56,6 +59,13 @@ grep -Fq "return a" "$TMP_DIR/divconst.go"
 grep -Fq "// return is okay" "$TMP_DIR/return.go"
 grep -Fq "b := 40 - a" "$TMP_DIR/arithmetic.go"
 grep -Fq "return 15*n + 31*n // 46n" "$TMP_DIR/arithmetic.go"
+grep -Fq "Test if statements in various forms." "$TMP_DIR/if.go"
+grep -Fq "if true {" "$TMP_DIR/if.go"
+grep -Fq "} else {" "$TMP_DIR/if.go"
+grep -Fq "count = count + 1" "$TMP_DIR/if.go"
+grep -Fq "if true {" "$TMP_DIR/syntax-else.go"
+grep -Fq "else ;" "$TMP_DIR/syntax-else.go"
+grep -Fq "if {  // ERROR \"missing condition\"" "$TMP_DIR/syntax-if.go"
 
 (
   cd "$ROOT"
@@ -106,6 +116,9 @@ local_cases=(
   $'60\ta := 40\n    return 40 - (20 - a)'
   $'276\tn := 6\n    return 15*n + 31*n'
   $'2\tx := 1\n    x = 2\n    y := x\n    return y'
+  $'42\tvalue := 40\n    if value {\n        value = value + 2\n    }\n    return value'
+  $'38\tvalue := 40\n    if 0 {\n        value = value + 2\n    } else {\n        value = value - 2\n    }\n    return value'
+  $'42\tvalue := 0\n    if 1 {\n        if value + 1 {\n            value = 42\n        }\n    }\n    return value'
 )
 
 for case in "${local_cases[@]}"; do
@@ -132,4 +145,4 @@ SRC
   index=$((index + 1))
 done
 
-echo "ran BSD-licensed upstream Go divisor smoke cases from golang/go ${GO_COMMIT}, verified upstream variable/assignment markers, plus ${#local_cases[@]} local Go smoke cases"
+echo "ran BSD-licensed upstream Go divisor smoke cases from golang/go ${GO_COMMIT}, verified upstream variable/assignment/if markers, plus ${#local_cases[@]} local Go smoke cases"
