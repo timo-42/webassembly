@@ -48,6 +48,21 @@ if ! grep -q "var test2 =" "$TMP_DIR/binary_operator_perf.swift" ||
   echo "unexpected upstream Swift operator test content" >&2
   exit 1
 fi
+fetch_to "$BASE_URL/test/ASTGen/stmts.swift" "$TMP_DIR/stmts.swift"
+if ! grep -q "func test1(e b: Bool)" "$TMP_DIR/stmts.swift" ||
+   ! grep -q "if b" "$TMP_DIR/stmts.swift" ||
+   ! grep -q "else" "$TMP_DIR/stmts.swift" ||
+   ! grep -q "if true {" "$TMP_DIR/stmts.swift" ||
+   ! grep -q "return" "$TMP_DIR/stmts.swift"; then
+  echo "unexpected upstream Swift statement-if test content" >&2
+  exit 1
+fi
+fetch_to "$BASE_URL/test/Parse/if-else-invalid.swift" "$TMP_DIR/if-else-invalid.swift"
+if ! grep -q "expected '{' or 'if' after 'else'" "$TMP_DIR/if-else-invalid.swift" ||
+   ! grep -q "} else" "$TMP_DIR/if-else-invalid.swift"; then
+  echo "unexpected upstream Swift else parser test content" >&2
+  exit 1
+fi
 fetch_to "$BASE_URL/test/SILGen/assignment.swift" "$TMP_DIR/assignment.swift"
 if ! grep -q "p.left = p.right" "$TMP_DIR/assignment.swift" ||
    ! grep -q "D().child = C()" "$TMP_DIR/assignment.swift" ||
@@ -79,6 +94,9 @@ local_cases=(
   $'42\tvar value: Int32 = 40\n    value = value + 2\n    value'
   $'42\tlet x = 40\n    let y: Int32 = 2\n    x + y'
   $'2\tvar x = 1\n    x = 2\n    let y = x\n    y'
+  $'42\tvar value: Int32 = 40\n    if value {\n        value = value + 2\n    }\n    value'
+  $'42\tvar value: Int32 = 40\n    if 0 {\n        value = 0\n    } else {\n        value = value + 2\n    }\n    return value'
+  $'42\tvar value: Int32 = 0\n    if 1 {\n        if value + 1 {\n            value = 42\n        }\n    }\n    value'
 )
 
 index=0
@@ -126,4 +144,4 @@ SRC
   index=$((index + 1))
 done
 
-echo "verified Apache-2.0 upstream Swift operator and assignment markers from swiftlang/swift ${SWIFT_COMMIT}; ran ${#expr_cases[@]} arithmetic and ${#local_cases[@]} local Swift smoke cases"
+echo "verified Apache-2.0 upstream Swift operator, assignment, and if markers from swiftlang/swift ${SWIFT_COMMIT}; ran ${#expr_cases[@]} arithmetic and ${#local_cases[@]} local Swift smoke cases"

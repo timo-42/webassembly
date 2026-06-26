@@ -465,12 +465,13 @@ goroutines, channels, the standard library, or the Go runtime.
 
 ## Swift
 
-Swift v2 supports a deliberately small function subset:
+Swift v3 supports a deliberately small function subset:
 
 - `func main() -> Int32` and `func run() -> Int32`
 - initialized `let name = expr` and `let name: Int32 = expr` bindings
 - initialized `var name = expr` and `var name: Int32 = expr` bindings
 - `name = expr` assignment to `var` locals
+- statement-level `if expr { ... }` blocks with optional `else { ... }`
 - identifier references in expressions
 - one final tail expression or `return expr`
 - signed 32-bit decimal integer literals
@@ -484,7 +485,8 @@ Generated Swift modules export:
 Source functions named `main` or `run` both compile to the exported wasm
 `run()`. The JavaScript adapter returns `{ exitCode }` from `run()`. This slice
 does not support imports, modules, SwiftPM, declarations beyond one function,
-locals other than simple `Int32` `let`/`var` bindings, control flow, calls,
+locals other than simple `Int32` `let`/`var` bindings, Swift `Bool`
+conditions, expression `if`, `let`/`var` or `return` inside `if` blocks, calls,
 optionals, closures, protocols, generics, classes, structs, enums, Foundation,
 the Swift standard library, or the Swift runtime.
 

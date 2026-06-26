@@ -474,7 +474,7 @@ mod tests {
         let source = dir.join("answer.swift");
         fs::write(
             &source,
-            "func run() -> Int32 {\n    // Swift comments are supported.\n    var value: Int32 = 40\n    value = value + 2\n    value\n}\n",
+            "func run() -> Int32 {\n    // Swift comments and statement if blocks are supported.\n    var value: Int32 = 40\n    if value {\n        value = value + 2\n    }\n    value\n}\n",
         )
         .expect("write source");
 
