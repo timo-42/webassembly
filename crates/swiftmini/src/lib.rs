@@ -12,6 +12,8 @@ enum TokenKind {
     Let,
     Var,
     Return,
+    If,
+    Else,
     Ident(String),
     Number(i64),
     LParen,
@@ -58,10 +60,10 @@ pub fn examples() -> Vec<LanguageExample> {
         },
         LanguageExample {
             id: "locals-and-assignment".to_owned(),
-            title: "Locals and assignment".to_owned(),
-            description: "Uses Swift comments, local bindings, mutable assignment, and a final expression."
+            title: "Locals, assignment, and if".to_owned(),
+            description: "Uses Swift comments, local bindings, mutable assignment, a statement if, and a final expression."
                 .to_owned(),
-            source: "func run() -> Int32 {\n    // Swift v2 supports straight-line Int32 locals.\n    var value: Int32 = 40\n    value = value + 2\n    value\n}\n"
+            source: "func run() -> Int32 {\n    // Swift v3 supports statement if blocks.\n    var value: Int32 = 40\n    if value {\n        value = value + 2\n    }\n    value\n}\n"
                 .to_owned(),
             stdin: String::new(),
             expected_stdout: "42".to_owned(),
@@ -73,7 +75,7 @@ fn language_docs() -> LanguageDocs {
     LanguageDocs {
         summary: "A compact Swift-to-WebAssembly compiler for one Int32-returning function."
             .to_owned(),
-        description: "Compiles a deliberately small Swift subset directly into a WebAssembly binary. The current slice accepts a single func main() -> Int32 or func run() -> Int32 body with straight-line Int32 locals, assignment to var locals, and a final return expression or tail expression."
+        description: "Compiles a deliberately small Swift subset directly into a WebAssembly binary. The current slice accepts a single func main() -> Int32 or func run() -> Int32 body with Int32 locals, assignment to var locals, statement-level if/else blocks, and a final return expression or tail expression."
             .to_owned(),
         features: vec![
             LanguageFeature {
@@ -85,8 +87,12 @@ fn language_docs() -> LanguageDocs {
                 description: "Supports decimal i32 literals, local identifiers, parentheses, unary plus/minus, and + - * / operators.".to_owned(),
             },
             LanguageFeature {
-                title: "Straight-line locals".to_owned(),
+                title: "Local statements".to_owned(),
                 description: "Supports let and var locals with optional : Int32 annotations, plus assignment to var locals.".to_owned(),
+            },
+            LanguageFeature {
+                title: "Statement if blocks".to_owned(),
+                description: "Supports if expr { ... } with optional else { ... } before the final result.".to_owned(),
             },
             LanguageFeature {
                 title: "Swift comments".to_owned(),
@@ -98,9 +104,9 @@ fn language_docs() -> LanguageDocs {
                 category: LimitationCategory::Syntax,
                 status: LimitationStatus::Partial,
                 title: "One function".to_owned(),
-                description: "Only one main or run function returning Int32 is accepted.".to_owned(),
+                description: "Only one main or run function returning Int32 is accepted. If blocks are statement-only and currently use Int32 truthiness rather than Swift Bool conditions.".to_owned(),
                 full_language_behavior: "Swift supports modules, imports, declarations, statements, multiple source files, protocols, extensions, generics, async functions, closures, classes, structs, enums, and more.".to_owned(),
-                workaround: "Keep examples to one function with straight-line locals until later Swift passes add control flow and richer declarations.".to_owned(),
+                workaround: "Keep examples to one function with Int32 locals, assignments, statement if blocks, and one final result until later Swift passes add Bool conditions and richer declarations.".to_owned(),
             },
             LanguageLimitation {
                 category: LimitationCategory::Types,
@@ -137,27 +143,52 @@ pub fn compile(source: &str) -> Result<CompileOutput, Vec<Diagnostic>> {
     let parsed = parse(source)?;
     let mut c_source = "int main(void) {".to_owned();
     for statement in &parsed.body {
-        match statement {
-            BodyStmt::Decl(declaration) => {
-                c_source.push_str(" int ");
-                c_source.push_str(&declaration.c_name);
-                c_source.push_str(" = ");
-                c_source.push_str(&declaration.c_expr);
-                c_source.push(';');
-            }
-            BodyStmt::Assign(assignment) => {
-                c_source.push(' ');
-                c_source.push_str(&assignment.c_name);
-                c_source.push_str(" = ");
-                c_source.push_str(&assignment.c_expr);
-                c_source.push(';');
-            }
-        }
+        emit_stmt_to_c(statement, &mut c_source);
     }
     c_source.push_str(" return ");
     c_source.push_str(&parsed.result.c_expr);
     c_source.push_str("; }");
     cmini::compile(&c_source)
+}
+
+fn emit_stmt_to_c(statement: &BodyStmt, output: &mut String) {
+    match statement {
+        BodyStmt::Decl(declaration) => {
+            output.push_str(" int ");
+            output.push_str(&declaration.c_name);
+            output.push_str(" = ");
+            output.push_str(&declaration.c_expr);
+            output.push(';');
+        }
+        BodyStmt::Assign(assignment) => {
+            output.push(' ');
+            output.push_str(&assignment.c_name);
+            output.push_str(" = ");
+            output.push_str(&assignment.c_expr);
+            output.push(';');
+        }
+        BodyStmt::If {
+            condition_c,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            output.push_str(" if (");
+            output.push_str(condition_c);
+            output.push_str(") {");
+            for statement in then_branch {
+                emit_stmt_to_c(statement, output);
+            }
+            output.push_str(" }");
+            if !else_branch.is_empty() {
+                output.push_str(" else {");
+                for statement in else_branch {
+                    emit_stmt_to_c(statement, output);
+                }
+                output.push_str(" }");
+            }
+        }
+    }
 }
 
 pub fn lint(source: &str) -> Vec<Diagnostic> {
@@ -172,23 +203,7 @@ pub fn format(source: &str) -> String {
         Ok(parsed) => {
             let mut output = format!("func {}() -> Int32 {{\n", parsed.function_name);
             for statement in &parsed.body {
-                match statement {
-                    BodyStmt::Decl(declaration) => {
-                        output.push_str("    ");
-                        output.push_str(if declaration.is_var { "var " } else { "let " });
-                        output.push_str(&declaration.swift_name);
-                        output.push_str(": Int32 = ");
-                        output.push_str(&declaration.swift_expr);
-                        output.push('\n');
-                    }
-                    BodyStmt::Assign(assignment) => {
-                        output.push_str("    ");
-                        output.push_str(&assignment.swift_name);
-                        output.push_str(" = ");
-                        output.push_str(&assignment.swift_expr);
-                        output.push('\n');
-                    }
-                }
+                format_stmt(statement, 1, &mut output);
             }
             output.push_str("    ");
             if parsed.result.is_return {
@@ -199,6 +214,53 @@ pub fn format(source: &str) -> String {
             output
         }
         Err(_) => source.trim().to_owned() + "\n",
+    }
+}
+
+fn format_stmt(statement: &BodyStmt, depth: usize, output: &mut String) {
+    let indent = "    ".repeat(depth);
+    match statement {
+        BodyStmt::Decl(declaration) => {
+            output.push_str(&indent);
+            output.push_str(if declaration.is_var { "var " } else { "let " });
+            output.push_str(&declaration.swift_name);
+            output.push_str(": Int32 = ");
+            output.push_str(&declaration.swift_expr);
+            output.push('\n');
+        }
+        BodyStmt::Assign(assignment) => {
+            output.push_str(&indent);
+            output.push_str(&assignment.swift_name);
+            output.push_str(" = ");
+            output.push_str(&assignment.swift_expr);
+            output.push('\n');
+        }
+        BodyStmt::If {
+            condition_swift,
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            output.push_str(&indent);
+            output.push_str("if ");
+            output.push_str(condition_swift);
+            output.push_str(" {\n");
+            for statement in then_branch {
+                format_stmt(statement, depth + 1, output);
+            }
+            output.push_str(&indent);
+            output.push('}');
+            if else_branch.is_empty() {
+                output.push('\n');
+            } else {
+                output.push_str(" else {\n");
+                for statement in else_branch {
+                    format_stmt(statement, depth + 1, output);
+                }
+                output.push_str(&indent);
+                output.push_str("}\n");
+            }
+        }
     }
 }
 
@@ -213,6 +275,12 @@ struct ParsedFunction {
 enum BodyStmt {
     Decl(DeclStmt),
     Assign(AssignStmt),
+    If {
+        condition_swift: String,
+        condition_c: String,
+        then_branch: Vec<BodyStmt>,
+        else_branch: Vec<BodyStmt>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -393,6 +461,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
                     "let" => TokenKind::Let,
                     "var" => TokenKind::Var,
                     "return" => TokenKind::Return,
+                    "if" => TokenKind::If,
+                    "else" => TokenKind::Else,
                     _ => TokenKind::Ident(text.to_owned()),
                 };
                 tokens.push(Token {
@@ -473,6 +543,11 @@ impl Parser {
             }
             if self.peek_assignment_start() {
                 body.push(BodyStmt::Assign(self.parse_assignment()?));
+                continue;
+            }
+            if self.peek_kind_is(&TokenKind::If) {
+                body.push(self.parse_if_statement()?);
+                self.skip_semicolons();
                 continue;
             }
 
@@ -556,6 +631,70 @@ impl Parser {
         })
     }
 
+    fn parse_statement_in_block(&mut self) -> Result<BodyStmt, Vec<Diagnostic>> {
+        self.skip_semicolons();
+        if self.peek_assignment_start() {
+            return self.parse_assignment().map(BodyStmt::Assign);
+        }
+        if self.peek_kind_is(&TokenKind::If) {
+            let statement = self.parse_if_statement()?;
+            self.skip_semicolons();
+            return Ok(statement);
+        }
+        if self.peek_kind_is(&TokenKind::Let) || self.peek_kind_is(&TokenKind::Var) {
+            return Err(vec![Diagnostic::error(
+                "let or var declarations inside if blocks are not supported yet",
+                self.current_span(),
+            )]);
+        }
+        if self.peek_kind_is(&TokenKind::Return) {
+            return Err(vec![Diagnostic::error(
+                "return inside if blocks is not supported yet",
+                self.current_span(),
+            )]);
+        }
+        Err(vec![Diagnostic::error(
+            "expected assignment or if statement inside Swift if block",
+            self.current_span(),
+        )])
+    }
+
+    fn parse_if_statement(&mut self) -> Result<BodyStmt, Vec<Diagnostic>> {
+        self.expect(TokenKind::If, "expected if")?;
+        let condition_tokens = self.collect_expr_until_lbrace()?;
+        self.expect(TokenKind::LBrace, "expected '{' after if condition")?;
+        let then_branch = self.parse_statement_block()?;
+        self.skip_semicolons();
+        let else_branch = if self.matches(&TokenKind::Else) {
+            self.expect(TokenKind::LBrace, "expected '{' after else")?;
+            self.parse_statement_block()?
+        } else {
+            Vec::new()
+        };
+
+        Ok(BodyStmt::If {
+            condition_swift: format_swift_expr(&condition_tokens),
+            condition_c: translate_expr_to_c(&condition_tokens, &self.locals)?,
+            then_branch,
+            else_branch,
+        })
+    }
+
+    fn parse_statement_block(&mut self) -> Result<Vec<BodyStmt>, Vec<Diagnostic>> {
+        let mut statements = Vec::new();
+        while !self.peek_kind_is(&TokenKind::RBrace) {
+            if self.peek().is_none() {
+                return Err(vec![Diagnostic::error(
+                    "expected '}' after Swift if block",
+                    self.previous_span(),
+                )]);
+            }
+            statements.push(self.parse_statement_in_block()?);
+        }
+        self.expect(TokenKind::RBrace, "expected '}' after Swift if block")?;
+        Ok(statements)
+    }
+
     fn collect_expr_tokens(&mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
         let mut depth = 0usize;
         let mut expr_tokens = Vec::new();
@@ -578,6 +717,35 @@ impl Parser {
         if expr_tokens.is_empty() {
             return Err(vec![Diagnostic::error(
                 "expected Int32 expression in function body",
+                self.current_span(),
+            )]);
+        }
+
+        Ok(expr_tokens)
+    }
+
+    fn collect_expr_until_lbrace(&mut self) -> Result<Vec<Token>, Vec<Diagnostic>> {
+        let mut depth = 0usize;
+        let mut expr_tokens = Vec::new();
+
+        while let Some(token) = self.peek() {
+            match token.kind {
+                TokenKind::LBrace if depth == 0 => break,
+                TokenKind::LParen => {
+                    depth += 1;
+                    expr_tokens.push(self.advance().expect("peeked token"));
+                }
+                TokenKind::RParen => {
+                    depth = depth.saturating_sub(1);
+                    expr_tokens.push(self.advance().expect("peeked token"));
+                }
+                _ => expr_tokens.push(self.advance().expect("peeked token")),
+            }
+        }
+
+        if expr_tokens.is_empty() {
+            return Err(vec![Diagnostic::error(
+                "expected condition expression after if",
                 self.current_span(),
             )]);
         }
@@ -1001,6 +1169,26 @@ mod tests {
     }
 
     #[test]
+    fn accepts_if_else_assigning_var() {
+        let output = compile(
+            "func main() -> Int32 {\n    var value = 40\n    if value {\n        value = value + 2\n    } else {\n        value = 0\n    }\n    value\n}\n",
+        )
+        .expect("compile");
+        wasmparser::Validator::new()
+            .validate_all(&output.wasm)
+            .expect("valid wasm");
+        assert!(output.metadata.instructions >= 10);
+    }
+
+    #[test]
+    fn accepts_if_without_else_and_nested_if() {
+        compile(
+            "func main() -> Int32 {\n    var value = 0\n    if 1 {\n        if value + 1 {\n            value = 42\n        }\n    }\n    return value\n}\n",
+        )
+        .expect("compile");
+    }
+
+    #[test]
     fn preserves_interleaved_statement_order() {
         compile("func main() -> Int32 { var x = 1; x = 2; let y = x; y }").expect("compile");
     }
@@ -1062,6 +1250,39 @@ mod tests {
     }
 
     #[test]
+    fn rejects_assignment_to_immutable_local_inside_if() {
+        let diagnostics = lint("func main() -> Int32 { let x = 1; if x { x = 2 }; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("immutable"));
+    }
+
+    #[test]
+    fn rejects_declarations_and_return_inside_if_blocks() {
+        let diagnostics = lint("func main() -> Int32 { let x = 1; if x { let y = 2 }; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("declarations inside if"));
+
+        let diagnostics = lint("func main() -> Int32 { let x = 1; if x { return x }; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("return inside if"));
+    }
+
+    #[test]
+    fn rejects_tail_expression_if_and_comparison_condition() {
+        let diagnostics = lint("func main() -> Int32 { if 1 { 2 } else { 3 } }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+        assert!(diagnostics[0].message.contains("expected assignment or if"));
+
+        let diagnostics = lint("func main() -> Int32 { let x = 1; if x == 1 { }; x }");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Error);
+    }
+
+    #[test]
     fn rejects_unsupported_type_annotation() {
         let diagnostics = lint("func main() -> Int32 { let x: Int = 1; x }");
         assert_eq!(diagnostics.len(), 1);
@@ -1086,6 +1307,10 @@ mod tests {
         assert_eq!(
             format("func main()->Int32{var x=1;x=2;let y=x;y}\n"),
             "func main() -> Int32 {\n    var x: Int32 = 1\n    x = 2\n    let y: Int32 = x\n    y\n}\n"
+        );
+        assert_eq!(
+            format("func main()->Int32{var x=0;if x{x=x+1}else{if 1{x=42}}x}\n"),
+            "func main() -> Int32 {\n    var x: Int32 = 0\n    if x {\n        x = x + 1\n    } else {\n        if 1 {\n            x = 42\n        }\n    }\n    x\n}\n"
         );
     }
 
